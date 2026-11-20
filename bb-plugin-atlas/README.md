@@ -30,6 +30,39 @@ where everything runs and which network path each interface rides.
 - **Draft with an agent** on a system that isn't mapped yet opens a new thread
   with a prompt to read its code and write its diagram.
 
+## 3GPP Network
+
+A second page, **3GPP Network**, maps a generic converged 4G + 5G network:
+UE, eNodeB and gNodeB, an EPC with CUPS and a service-based 5GC, charging,
+IMS, SMS, interconnect, and a generic BSS. It isn't tied to your atlas folder.
+
+- **Expand one part at a time.** Click a group, such as IMS, to open it in
+  place; IMS Core opens again into the CSCFs. The − on a frame folds it back.
+  **Depth** 1, 2, 3, and All set every group at once.
+- **Control and user plane are separate.** Inside EPC and 5GC the control
+  plane sits above the user plane, and the 5GC control plane hangs off its
+  SBI bus.
+- **Common flows** such as 5G registration, PDU session setup, SMS over NAS,
+  4G attach, and VoLTE registration and calls play step by step. Opening one
+  expands just what it uses and hides the rest (**Involved only**).
+- **Branches split the screen.** At a fork every branch gets its own pane, and
+  they all step together. **Follow** keeps one branch; **All branches** brings
+  the others back.
+- The side panel shows a **ladder diagram** synced to the step, the **UE
+  state** (RM/CM or EMM/ECM, sessions, bearers, running timers), and each
+  message's interface, protocol, key IEs, and spec clause. Click a clause to
+  read it from Spec Search.
+- **Describe a scenario** in the prompt bar, such as "E2E happy path for SMS
+  over NAS registration and delivery", and the local `claude` CLI writes the
+  flow against this network. Every step is checked against the nodes and
+  interfaces before it's saved. **Fork from here** on any step asks for an
+  alternative branch at that point.
+- **Save to Library** stores a flow as a mermaid sequence diagram, with forks
+  as `alt` blocks.
+- ← and → step, Space plays or pauses, and Escape closes.
+
+The `flowModel` and `claudePath` settings pick the model and the CLI.
+
 ## Write it
 
 An atlas is a folder of YAML files that you keep in git like any other docs.

@@ -1,0 +1,259 @@
+.net-svg {
+  touch-action: none;
+}
+
+.net-collapsed .atlas-node-body {
+  stroke-dasharray: none;
+  fill: color-mix(in srgb, var(--atlas-accent) 6%, var(--card));
+}
+
+.net-stack {
+  fill: var(--card);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.net-kind-ue .atlas-node-accent {
+  fill: var(--atlas-user);
+}
+
+.net-kind-ran .atlas-node-accent,
+.net-kind-external .atlas-node-accent {
+  fill: var(--muted-foreground);
+}
+
+.net-kind-external .atlas-node-body {
+  fill: transparent;
+  stroke-dasharray: 5 4;
+}
+
+.net-kind-store .atlas-node-accent {
+  fill: var(--atlas-data);
+}
+
+.net-label {
+  font-size: 15px;
+}
+
+.net-frame-box {
+  fill: color-mix(in srgb, var(--foreground) 2.5%, transparent);
+  stroke: color-mix(in srgb, var(--foreground) 22%, transparent);
+  stroke-width: 1.2;
+}
+
+.net-depth-1 .net-frame-box {
+  fill: color-mix(in srgb, var(--foreground) 3.5%, transparent);
+  stroke-dasharray: 6 4;
+}
+
+.net-depth-2 .net-frame-box,
+.net-depth-3 .net-frame-box {
+  fill: color-mix(in srgb, var(--atlas-accent) 4%, transparent);
+  stroke: color-mix(in srgb, var(--atlas-accent) 35%, transparent);
+  stroke-dasharray: 3 3;
+}
+
+.net-frame-head {
+  cursor: pointer;
+}
+
+.net-frame-title {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--foreground);
+}
+
+.net-frame-sub {
+  font-size: 11px;
+  fill: var(--muted-foreground);
+}
+
+.net-collapse {
+  cursor: pointer;
+}
+
+.net-collapse circle {
+  fill: var(--background);
+  stroke: var(--border);
+}
+
+.net-collapse text {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--muted-foreground);
+}
+
+.net-collapse:hover circle {
+  stroke: var(--atlas-accent);
+}
+
+.net-lane-box {
+  stroke: none;
+}
+
+.net-lane-control .net-lane-box {
+  fill: color-mix(in srgb, var(--atlas-control) 6%, transparent);
+}
+
+.net-lane-user .net-lane-box {
+  fill: color-mix(in srgb, var(--atlas-user) 8%, transparent);
+}
+
+.net-lane-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.net-lane-control .net-lane-title {
+  fill: var(--atlas-control);
+}
+
+.net-lane-user .net-lane-title {
+  fill: var(--atlas-user);
+}
+
+.net-bus-line {
+  stroke: var(--atlas-control);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.net-bus-stubs line {
+  stroke: var(--atlas-control);
+  stroke-width: 1.4;
+  opacity: 0.55;
+}
+
+.net-bus-pill {
+  stroke: var(--atlas-control);
+}
+
+.net-bus.atlas-on .net-bus-line {
+  stroke-width: 5;
+  opacity: 1;
+}
+
+.net-pill-text {
+  font-size: 11px;
+}
+
+.net-arc-path {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
+}
+
+.net-arc.atlas-control .net-arc-path {
+  stroke: var(--atlas-control);
+}
+
+.net-arc.atlas-user .net-arc-path {
+  stroke: var(--atlas-user);
+}
+
+.net-arc.atlas-control > .atlas-pill {
+  stroke: var(--atlas-control);
+}
+
+.net-arc.atlas-user > .atlas-pill {
+  stroke: var(--atlas-user);
+}
+
+.atlas-focus .net-frame:not(.atlas-on),
+.atlas-focus .net-bus:not(.atlas-on) {
+  opacity: 0.55;
+}
+
+.net-panes {
+  grid-template-columns: 1fr;
+  grid-auto-rows: 1fr;
+}
+
+.net-panes-2,
+.net-panes-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.net-panes-3,
+.net-panes-5,
+.net-panes-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.net-control {
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+}
+
+.net-control:hover {
+  background: var(--accent);
+}
+
+.net-lifelines {
+  height: 100%;
+}
+
+.net-lifelines line {
+  stroke: var(--border);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+}
+
+.net-ladder-row:hover {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.net-ladder-active {
+  background: color-mix(in srgb, var(--atlas-accent) 10%, transparent);
+}
+
+.net-arrow-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: var(--foreground);
+  font-family: var(--font-mono);
+}
+
+.net-arrow-number {
+  font-size: 9.5px;
+  fill: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+
+.net-arrow-line {
+  stroke: var(--foreground);
+  stroke-width: 1.3;
+}
+
+.net-arrow-head {
+  fill: var(--foreground);
+}
+
+.net-ladder-active .net-arrow-line {
+  stroke: var(--atlas-accent);
+  stroke-width: 2;
+}
+
+.net-ladder-active .net-arrow-head {
+  fill: var(--atlas-accent);
+}
+
+.net-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid var(--border);
+  border-top-color: var(--atlas-accent);
+  animation: net-spin 0.8s linear infinite;
+}
+
+@keyframes net-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

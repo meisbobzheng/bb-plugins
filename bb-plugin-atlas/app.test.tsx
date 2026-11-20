@@ -33,7 +33,7 @@ async function open(subPath: string, snapshot: Snapshot = ready()) {
 describe("Atlas app", () => {
   it("registers the Atlas page", async () => {
     const app = await loadPluginApp(() => import("./app"));
-    expect(app.navPanels.map(({ path, title }) => [path, title])).toEqual([["atlas", "Atlas"]]);
+    expect(app.navPanels[0]).toMatchObject({ path: "atlas", title: "Atlas" });
   });
 
   it("offers to create an example atlas when no folder is set", async () => {

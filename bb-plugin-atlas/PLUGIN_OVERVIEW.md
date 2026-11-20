@@ -9,6 +9,9 @@ Map complex systems from the top down, and learn them by zooming in.
 - A **Deployment** view that shows where each piece runs and which network
   path each interface rides.
 - Docs for every service, connection, place, and path in a side panel.
+- A **3GPP Network** page: a generic 4G + 5G network you expand one group at
+  a time, with control and user plane split, and call flows you step through,
+  branch into side-by-side panes, or generate from a prompt.
 
 ## Built for mobile core work
 
