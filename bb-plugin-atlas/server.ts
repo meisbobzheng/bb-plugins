@@ -1,12 +1,14 @@
-import { mkdir, readdir, watch, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, mkdir, readdir, watch, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHANGED_CHANNEL, rpcContract, type Atlas, type Snapshot } from "./contract.js";
+import { CHANGED_CHANNEL, NETWORK_CHANNEL, rpcContract, type Atlas, type Snapshot } from "./contract.js";
 import { snapshotOf } from "./model/build.js";
 import { bounded, diagramText, nodeText, problemLine, statusText } from "./model/describe.js";
 import { EXAMPLE_FILES } from "./model/example.js";
+import { createNetworkService } from "./network/service.js";
 
 export { rpcContract };
 
@@ -48,6 +50,16 @@ export async function writeExample(directory: string): Promise<void> {
   }
 }
 
+const FALLBACK_BIN_DIRS = ["/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local", "bin"), join(homedir(), ".claude", "local")];
+
+export async function resolveCommand(command: string): Promise<string> {
+  const candidates = command.includes(sep) ? [command] : [...(process.env.PATH ?? "").split(delimiter).filter((dir) => dir !== ""), ...FALLBACK_BIN_DIRS].map((dir) => join(dir, command));
+  for (const candidate of candidates) {
+    if (await access(candidate, constants.X_OK).then(() => true, () => false)) return candidate;
+  }
+  return command;
+}
+
 export function diagramIds(atlas: Atlas): string[] {
   return [atlas.root, ...Object.keys(atlas.diagrams).filter((id) => id !== atlas.root).sort()];
 }
@@ -62,6 +74,8 @@ export function findDiagram(atlas: Atlas, id: string | undefined) {
 export default async function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define({
     directory: { type: "string", label: "Atlas folder", default: "" },
+    flowModel: { type: "string", label: "Model for generated call flows (claude --model)", default: "opus" },
+    claudePath: { type: "string", label: "claude CLI path", default: "claude" },
   });
 
   let current: Snapshot = { status: "unconfigured", directory: "", atlas: null, problems: [], loadedAt: null };
@@ -133,10 +147,25 @@ export default async function plugin(bb: BbPluginApi) {
     return refresh();
   }
 
+  const network = createNetworkService({
+    kv: bb.storage.kv,
+    callRpc: (args) => bb.sdk.plugins.callRpc(args as Parameters<typeof bb.sdk.plugins.callRpc>[0]) as Promise<z.output<typeof args.outputSchema>>,
+    publish: () => bb.realtime.publish(NETWORK_CHANNEL, {}),
+    claudePath: async () => resolveCommand((await settings.get()).claudePath),
+    model: async () => (await settings.get()).flowModel,
+  });
+
   bb.rpc.register(rpcContract, {
     snapshot: () => snapshot(),
     useDirectory: ({ directory }) => useDirectory(directory, false),
     createExample: ({ directory }) => useDirectory(directory, true),
+    network: () => network.state(),
+    generateFlow: ({ prompt }) => network.generate(prompt),
+    forkFlow: ({ flowId, at, prompt }) => network.fork(flowId, at, prompt),
+    deleteFlow: async ({ id }) => ({ removed: await network.remove(id) }),
+    dismissJob: ({ id }) => ({ removed: network.dismiss(id) }),
+    specClause: ({ spec, clause }) => network.clause(spec, clause),
+    saveFlowToLibrary: ({ flowId }) => network.saveToLibrary(flowId),
   });
 
   const readParameters = z.object({

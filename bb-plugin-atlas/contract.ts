@@ -2,6 +2,7 @@ import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
 import { NODE_KINDS, PLACE_KINDS, PLANES } from "./constants.js";
+import { flowSchema as netFlowSchema, jobSchema } from "./network/schema.js";
 
 export * from "./constants.js";
 
@@ -119,8 +120,27 @@ export type Snapshot = z.infer<typeof snapshotSchema>;
 
 const directoryInput = z.object({ directory: z.string().trim().min(1).max(1024) }).strict();
 
+const networkSchema = z.object({ flows: z.array(netFlowSchema), jobs: z.array(jobSchema), model: z.string() });
+export type NetworkState = z.infer<typeof networkSchema>;
+
+const clauseSchema = z.object({
+  available: z.boolean(),
+  clause: z.object({ spec: z.string(), clause: z.string(), title: z.string(), body: z.string() }).nullable(),
+});
+export type ClauseLookup = z.infer<typeof clauseSchema>;
+
+const prompt = z.string().trim().min(3).max(2000);
+const flowId = z.string().min(1).max(120);
+
 export const rpcContract = defineRpcContract({
   snapshot: { input: z.null(), output: snapshotSchema },
   useDirectory: { input: directoryInput, output: snapshotSchema },
   createExample: { input: directoryInput, output: snapshotSchema },
+  network: { input: z.null(), output: networkSchema },
+  generateFlow: { input: z.object({ prompt }).strict(), output: jobSchema },
+  forkFlow: { input: z.object({ flowId, at: z.string().regex(/^\d+(\/\d+\/\d+)*$/), prompt }).strict(), output: jobSchema },
+  deleteFlow: { input: z.object({ id: flowId }).strict(), output: z.object({ removed: z.boolean() }) },
+  dismissJob: { input: z.object({ id: z.string().min(1).max(80) }).strict(), output: z.object({ removed: z.boolean() }) },
+  specClause: { input: z.object({ spec: z.string().max(40), clause: z.string().max(40) }).strict(), output: clauseSchema },
+  saveFlowToLibrary: { input: z.object({ flowId }).strict(), output: z.object({ id: z.string(), title: z.string() }) },
 });

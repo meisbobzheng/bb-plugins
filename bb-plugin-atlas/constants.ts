@@ -3,6 +3,8 @@ export const NODE_KINDS = ["service", "system", "external", "store", "ref"] as c
 export const PLACE_KINDS = ["region", "site", "cluster", "namespace", "group"] as const;
 export const CHANGED_CHANNEL = "atlas-changed";
 export const PANEL_PATH = "atlas";
+export const NETWORK_PATH = "network";
+export const NETWORK_CHANNEL = "atlas-network-changed";
 export const ROOT_DIAGRAM = "index";
 export const INFRA_FILE = "infra";
 
