@@ -7,7 +7,7 @@ export default definePluginApp((app) => {
   app.slots.navPanel({
     id: "atlas",
     title: "Atlas",
-    icon: "Layers",
+    icon: "Globe",
     path: PANEL_PATH,
     component: AtlasPage,
   });
