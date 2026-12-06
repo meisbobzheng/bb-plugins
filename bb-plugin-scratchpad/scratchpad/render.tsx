@@ -5,10 +5,12 @@ import {
   LINE_HEIGHT,
   NOTE_FONT_SIZE,
   NOTE_PADDING,
+  type TextLine,
   elementBox,
   noteHeight,
   noteLines,
   shapePoints,
+  textLines,
 } from "./geometry";
 
 export const PALETTE: Record<Color, string> = {
@@ -59,7 +61,7 @@ function TextLines({
   size,
   fill,
 }: {
-  lines: readonly string[];
+  lines: readonly TextLine[];
   x: number;
   y: number;
   size: number;
@@ -70,8 +72,8 @@ function TextLines({
   return (
     <g fill={fill} fontSize={size} fontFamily={FONT_FAMILY} style={{ whiteSpace: "pre" }}>
       {lines.map((line, index) => (
-        <text key={index} x={x} y={y + index * lineHeight + inset} dominantBaseline="text-before-edge">
-          {line}
+        <text key={index} x={x + line.indent} y={y + index * lineHeight + inset} dominantBaseline="text-before-edge">
+          {line.text}
         </text>
       ))}
     </g>
@@ -123,7 +125,7 @@ function ElementShape({ element, editing }: { element: Element; editing: boolean
       return <polygon points={pointList(shapePoints(element.kind, box))} {...common} />;
     }
     case "text":
-      return <TextLines lines={element.text.split("\n")} x={element.x} y={element.y} size={element.size} fill={stroke} />;
+      return <TextLines lines={textLines(element)} x={element.x} y={element.y} size={element.size} fill={stroke} />;
     case "note":
       return (
         <g>

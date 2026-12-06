@@ -30,13 +30,16 @@ sketch, and reference any board from a thread.
 | L / A | Line / arrow (Shift snaps to 45°) |
 | R / O / D | Rectangle / ellipse / diamond (triangle is in the toolbar) |
 | G | Polygon: click points; click the first point, double-click, or press Enter to finish |
-| T | Text (or double-click the canvas) |
+| T | Text (or double-click the canvas); drag a corner to change its wrap width, Shift-drag to scale it |
 | N | Sticky note |
 | E | Eraser |
 
 Other keys: ⌘Z / ⇧⌘Z undo/redo, ⌘A select all, ⌘D duplicate, ⌫ delete,
 arrow keys nudge (Shift for 10px), ⇧1 fits the board to the window (as does
 clicking the zoom percentage), and ⇧0 zooms to 100%.
+
+In text and sticky notes, start a line with `-`, `*`, or `1.` to make a list:
+Enter continues it, Enter on an empty item ends it, and Tab / ⇧Tab nest it.
 
 ## Layout
 

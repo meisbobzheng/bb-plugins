@@ -1,4 +1,5 @@
 import type { Element, Point, ShapeKind } from "../model";
+import { parseListItem } from "./lists";
 
 export interface Box {
   x: number;
@@ -11,32 +12,64 @@ export const FONT_FAMILY = "ui-sans-serif, system-ui, -apple-system, sans-serif"
 export const LINE_HEIGHT = 1.25;
 export const NOTE_PADDING = 12;
 export const NOTE_FONT_SIZE = 15;
+const LIST_INDENT = 1.25;
+const BULLETS = ["•", "◦", "▪"];
+
+export interface TextLine {
+  text: string;
+  indent: number;
+}
 
 let measureContext: CanvasRenderingContext2D | null = null;
 
 function measure(text: string, size: number): number {
-  measureContext ??= document.createElement("canvas").getContext("2d");
+  measureContext ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   if (measureContext === null) return text.length * size * 0.6;
   measureContext.font = `${size}px ${FONT_FAMILY}`;
   return measureContext.measureText(text).width;
 }
 
-export function wrapLines(text: string, maxWidth: number, size: number): string[] {
-  const lines: string[] = [];
-  for (const paragraph of text.split("\n")) {
-    let line = "";
-    for (const word of paragraph.split(/(?<=\s)/)) {
-      const candidate = line + word;
-      if (line !== "" && measure(candidate.trimEnd(), size) > maxWidth) {
-        lines.push(line.trimEnd());
-        line = word;
-      } else {
-        line = candidate;
-      }
+function breakWord(word: string, maxWidth: number, size: number): string[] {
+  const chunks: string[] = [];
+  let chunk = "";
+  for (const char of word) {
+    if (chunk !== "" && measure((chunk + char).trimEnd(), size) > maxWidth) {
+      chunks.push(chunk);
+      chunk = "";
     }
-    lines.push(line.trimEnd());
+    chunk += char;
   }
+  return [...chunks, chunk];
+}
+
+function wrap(paragraph: string, maxWidth: number, size: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of paragraph.split(/(?<=\s)/)) {
+    const candidate = line + word;
+    if (measure(candidate.trimEnd(), size) <= maxWidth) {
+      line = candidate;
+      continue;
+    }
+    if (line !== "") lines.push(line.trimEnd());
+    const chunks = breakWord(word, maxWidth, size);
+    lines.push(...chunks.slice(0, -1));
+    line = chunks.at(-1)!;
+  }
+  lines.push(line.trimEnd());
   return lines;
+}
+
+export function layoutText(text: string, maxWidth: number, size: number): TextLine[] {
+  return text.split("\n").flatMap((paragraph) => {
+    const item = parseListItem(paragraph);
+    if (item === null) return wrap(paragraph, maxWidth, size).map((line) => ({ text: line, indent: 0 }));
+    const indent = item.level * size * LIST_INDENT;
+    const marker = `${item.ordered ? item.marker : BULLETS[item.level % BULLETS.length]} `;
+    const hang = indent + measure(marker, size);
+    const [first, ...rest] = wrap(item.body, maxWidth - hang, size);
+    return [{ text: marker + first, indent }, ...rest.map((line) => ({ text: line, indent: hang }))];
+  });
 }
 
 function memoize<E extends Element, T>(compute: (element: E) => T): (element: E) => T {
@@ -51,8 +84,12 @@ function memoize<E extends Element, T>(compute: (element: E) => T): (element: E)
   };
 }
 
-export const noteLines = memoize((note: Extract<Element, { type: "note" }>): string[] =>
-  wrapLines(note.text, Math.max(note.w - NOTE_PADDING * 2, 1), NOTE_FONT_SIZE),
+export const noteLines = memoize((note: Extract<Element, { type: "note" }>): TextLine[] =>
+  layoutText(note.text, Math.max(note.w - NOTE_PADDING * 2, 1), NOTE_FONT_SIZE),
+);
+
+export const textLines = memoize((element: Extract<Element, { type: "text" }>): TextLine[] =>
+  layoutText(element.text, element.w ?? Infinity, element.size),
 );
 
 export function noteHeight(note: Extract<Element, { type: "note" }>): number {
@@ -61,8 +98,10 @@ export function noteHeight(note: Extract<Element, { type: "note" }>): number {
 }
 
 export function textBox(element: Extract<Element, { type: "text" }>): Box {
-  const lines = element.text.split("\n");
-  const w = Math.max(element.size * 0.5, ...lines.map((line) => measure(line, element.size)));
+  const lines = textLines(element);
+  const w =
+    element.w ??
+    Math.max(element.size * 0.5, ...lines.map((line) => line.indent + measure(line.text, element.size)));
   return { x: element.x, y: element.y, w, h: lines.length * element.size * LINE_HEIGHT };
 }
 
@@ -224,8 +263,10 @@ export function fitToBox(element: Element, from: Box, to: Box): Element {
       return { ...element, points: element.points.map(map) };
     case "line":
       return { ...element, points: [map(element.points[0]), map(element.points[1])] };
-    case "text":
-      return { ...element, x: to.x, y: to.y, size: Math.max(6, Math.min(400, element.size * sy)) };
+    case "text": {
+      const size = Math.max(6, Math.min(400, element.size * sy));
+      return { ...element, x: to.x, y: to.y, w: Math.max(size, to.w), size };
+    }
     case "shape":
     case "note":
       return { ...element, x: to.x, y: to.y, w: to.w, h: to.h };

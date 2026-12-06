@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Element, Point } from "../model";
-import { elementBox, hitTest, simplify, translate } from "./geometry";
+import { elementBox, hitTest, layoutText, simplify, translate } from "./geometry";
 
 function pen(points: Point[], width = 2): Element {
   return { id: "p", type: "pen", points, color: "ink", width };
@@ -50,7 +50,29 @@ describe("hitTest", () => {
   });
 });
 
+describe("layoutText", () => {
+  it("wraps at the width and breaks words longer than a line", () => {
+    expect(layoutText("one two three", 60, 10).map((line) => line.text)).toEqual(["one two", "three"]);
+    expect(layoutText("abcdefghijkl", 30, 10).map((line) => line.text)).toEqual(["abcde", "fghij", "kl"]);
+  });
+
+  it("draws bullets by level and hangs wrapped lines under the item text", () => {
+    expect(layoutText("- one two\n  - ab cd", 50, 10)).toEqual([
+      { text: "• one", indent: 0 },
+      { text: "two", indent: 12 },
+      { text: "◦ ab", indent: 12.5 },
+      { text: "cd", indent: 24.5 },
+    ]);
+    expect(layoutText("1. a", Infinity, 10)).toEqual([{ text: "1. a", indent: 0 }]);
+  });
+});
+
 describe("elementBox", () => {
+  it("sizes wrapped text to its width and line count", () => {
+    const text: Element = { id: "t", type: "text", x: 0, y: 0, w: 60, text: "one two three", color: "ink", size: 10 };
+    expect(elementBox(text)).toEqual({ x: 0, y: 0, w: 60, h: 25 });
+  });
+
   it("reuses the box for an unchanged element and recomputes it after an edit", () => {
     const stroke = pen([[0, 0], [10, 20]]);
     expect(elementBox(stroke)).toBe(elementBox(stroke));

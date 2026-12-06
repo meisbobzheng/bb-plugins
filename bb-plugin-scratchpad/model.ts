@@ -52,6 +52,7 @@ const textSchema = z.object({
   type: z.literal("text"),
   x: coordinate,
   y: coordinate,
+  w: z.optional(size),
   text,
   color,
   size: z.number().check(z.gte(6), z.lte(400)),

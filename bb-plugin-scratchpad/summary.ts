@@ -40,14 +40,13 @@ function approximateBox(element: Element): Box | null {
     case "note":
       return { x: element.x, y: element.y, w: element.w, h: element.h };
     case "text": {
-      const lines = element.text.split("\n");
-      const longest = Math.max(...lines.map((line) => line.length));
-      return {
-        x: element.x,
-        y: element.y,
-        w: longest * element.size * 0.6,
-        h: lines.length * element.size * 1.25,
-      };
+      const lines = element.text.split("\n").map((line) => line.length * element.size * 0.6);
+      const w = element.w ?? Math.max(...lines);
+      const rows =
+        element.w === undefined
+          ? lines.length
+          : lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(line / w)), 0);
+      return { x: element.x, y: element.y, w, h: rows * element.size * 1.25 };
     }
     case "polygon": {
       const xs = element.points.map(([x]) => x);

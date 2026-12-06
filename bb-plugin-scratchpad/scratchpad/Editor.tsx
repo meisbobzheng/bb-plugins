@@ -34,6 +34,7 @@ import {
   unionBoxes,
   type Box,
 } from "./geometry";
+import { applyEdit, continueList, indentLines } from "./lists";
 import { ElementView, PALETTE } from "./render";
 import { renderSnapshot } from "./snapshot";
 import {
@@ -55,6 +56,7 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
 const GRID = 24;
 const NOTE_SIZE = { w: 200, h: 150 };
+const TEXT_WIDTH_EMS = 16;
 const DEFAULT_SHAPE = { w: 120, h: 80 };
 const EMPTY_SELECTION: ReadonlySet<string> = new Set();
 const pendingSaves = new Map<string, Promise<void>>();
@@ -449,6 +451,7 @@ export const Editor = memo(function Editor({ board }: { board: Board }) {
           type: "text",
           x: point[0],
           y: round(point[1] - (size * LINE_HEIGHT) / 2),
+          w: size * TEXT_WIDTH_EMS,
           text: "",
           color: style.color,
           size,
@@ -528,9 +531,10 @@ export const Editor = memo(function Editor({ board }: { board: Board }) {
       case "resize": {
         const original = gesture.before.find((element) => element.id === gesture.id);
         if (original === undefined) return;
-        const square = event.shiftKey || original.type === "text";
         let target = normalizeBox(gesture.anchor, point);
-        if (square && gesture.from.w > 0 && gesture.from.h > 0) {
+        if (!event.shiftKey && original.type === "text") {
+          target = { ...target, y: gesture.from.y, h: gesture.from.h };
+        } else if (event.shiftKey && gesture.from.w > 0 && gesture.from.h > 0) {
           const scale = Math.max(target.w / gesture.from.w, target.h / gesture.from.h);
           const w = gesture.from.w * scale;
           const h = gesture.from.h * scale;
@@ -626,6 +630,7 @@ export const Editor = memo(function Editor({ board }: { board: Board }) {
       type: "text",
       x: point[0],
       y: round(point[1] - (size * LINE_HEIGHT) / 2),
+      w: size * TEXT_WIDTH_EMS,
       text: "",
       color: style.color,
       size,
@@ -856,10 +861,11 @@ export const Editor = memo(function Editor({ board }: { board: Board }) {
                 : {
                     left: editingElement.x * zoom + view.x,
                     top: editingElement.y * zoom + view.y,
-                    minWidth: editingElement.size * zoom,
                     fontSize: editingElement.size * zoom,
                     color: PALETTE[editingElement.color],
-                    whiteSpace: "pre",
+                    ...(editingElement.w === undefined
+                      ? { minWidth: editingElement.size * zoom, whiteSpace: "pre" }
+                      : { width: editingElement.w * zoom }),
                   }),
             } as CSSProperties
           }
@@ -876,10 +882,23 @@ export const Editor = memo(function Editor({ board }: { board: Board }) {
           onBlur={(event) => finishEditing(event.relatedTarget === null)}
           onKeyDown={(event) => {
             event.stopPropagation();
+            const textarea = event.currentTarget;
             if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
               event.preventDefault();
-              event.currentTarget.blur();
+              textarea.blur();
+              return;
             }
+            if (event.key === "Tab") {
+              event.preventDefault();
+              const edit = indentLines(textarea.value, textarea.selectionStart, textarea.selectionEnd, event.shiftKey);
+              if (edit !== null) applyEdit(textarea, edit);
+              return;
+            }
+            if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return;
+            const edit = continueList(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+            if (edit === null) return;
+            event.preventDefault();
+            applyEdit(textarea, edit);
           }}
         />
       ) : null}
