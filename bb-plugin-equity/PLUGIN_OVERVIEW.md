@@ -2,6 +2,10 @@ Understand and plan your startup equity without a spreadsheet.
 
 ## What you get
 
+- **Guided setup**: import Carta screenshots, grant notices, Form 3921s and
+  exports with a review of every value and its source, or walk through each
+  step with help on every field, sensible defaults and an assistant that
+  fills the gaps.
 - **What it's worth**: vested value at the preferred, 409A or latest
   secondary price, split into shares, options and RSUs, with a price history.
 - **Exit scenarios** through the liquidation-preference waterfall and future

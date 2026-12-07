@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { latestFmv, latestMark, type EquityData } from "./engine/model";
@@ -87,10 +87,12 @@ export function parseResult<T>(stdout: string, schema: z.ZodType<T>): T {
 async function materialize(dir: string, attachments: readonly Attachment[]): Promise<string[]> {
   const files: string[] = [];
   for (const [index, attachment] of attachments.entries()) {
-    const name = `${index + 1}-${path.basename(attachment.name).replace(/[^\w.-]+/g, "_")}`;
+    const name = path.basename(attachment.name).replace(/[^\w.-]+/g, "_");
     const bytes = Buffer.from(attachment.base64, "base64");
     const spreadsheet = /\.xlsx$/i.test(name);
-    const file = path.join(dir, spreadsheet ? `${name}.csv` : name);
+    const folder = path.join(dir, String(index + 1));
+    await mkdir(folder);
+    const file = path.join(folder, spreadsheet ? `${name}.csv` : name);
     await writeFile(file, spreadsheet ? xlsxToCsv(bytes) : bytes);
     files.push(file);
   }

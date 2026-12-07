@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useBbNavigate, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { today } from "../engine/dates";
 import { compactMoney, money, monthYear } from "../engine/format";
-import { fullyDiluted, latestFmv, latestMark, type EquityData } from "../engine/model";
+import { emptyData, fullyDiluted, latestFmv, latestMark, type EquityData } from "../engine/model";
+import { reviewSetup, SETUP_STEPS, stepStatus } from "../engine/setup";
 import { alerts } from "../engine/timeline";
 import { AssistantPanel, type AskRequest } from "./Assistant";
 import { EquityContext, TABS, type AskOptions, type Basis, type EquityContextValue, type Tab } from "./context";
 import { Seg, Spinner } from "./kit";
+import { Logo } from "./Logo";
+import { SetupFlow } from "./setup/Setup";
 import { useEquityData } from "./state";
 import { GrantsView } from "./views/Grants";
 import { LearnView } from "./views/Learn";
@@ -27,39 +30,6 @@ const VIEWS: Record<Tab, () => React.ReactNode> = {
   learn: LearnView,
 };
 
-export function Logo() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-      <rect width="16" height="16" rx="5" fill="#22c55e" opacity=".16" />
-      <path d="M3.5 11 6.5 7.5 9 9.5 12.5 5" stroke="#4ade80" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function Welcome({ onDemo, onFresh, onAsk }: { onDemo: () => void; onFresh: () => void; onAsk: () => void }) {
-  return (
-    <div className="eq-empty">
-      <Logo />
-      <h2>Make sense of your startup equity</h2>
-      <p>
-        Add your grants to see what they're worth at the preferred, 409A and secondary prices, run exit scenarios through the preference waterfall, plan ISO exercises around AMT, and keep track of holding periods. Everything stays on this
-        machine, encrypted with a key in your macOS Keychain.
-      </p>
-      <div className="eq-acts" style={{ justifyContent: "center" }}>
-        <button type="button" className="eq-btn pri" onClick={onFresh}>
-          Add my grants
-        </button>
-        <button type="button" className="eq-btn gh" onClick={onAsk}>
-          Import a grant document
-        </button>
-        <button type="button" className="eq-btn gh" onClick={onDemo}>
-          Explore with demo data
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function Header({ data, basis, setBasis, demoReset }: { data: EquityData; basis: Basis; setBasis: (basis: Basis) => void; demoReset: () => void }) {
   const fmv = latestFmv(data.company);
   const mark = latestMark(data.marks);
@@ -76,8 +46,8 @@ function Header({ data, basis, setBasis, demoReset }: { data: EquityData; basis:
         <h1>
           {data.company.name || "Your company"}
           {data.demo ? (
-            <button type="button" className="eq-badge" title="Clear the demo and start with your own grants" onClick={demoReset}>
-              Demo data · clear
+            <button type="button" className="eq-badge" title="Clear the demo and set up your own equity" onClick={demoReset}>
+              Demo data · set up mine
             </button>
           ) : null}
         </h1>
@@ -137,32 +107,33 @@ export function EquityPage({ subPath }: PluginNavPanelProps) {
 
   const panel = open ? <AssistantPanel context={TABS.find((item) => item.id === tab)?.label ?? ""} request={request} onApply={(changes, messageId) => state.apply(changes, messageId)} onClose={() => setOpen(false)} /> : null;
 
-  if (value === null) {
+  if (state.data === null && state.error !== null) {
     return (
       <div className="eq">
         <main className="eq-main">
           <div className="eq-inner">
-            {state.error === null ? (
-              <Welcome
-                onDemo={() => void state.reset("demo")}
-                onFresh={() => void state.reset("empty").then(() => goTo("grants"))}
-                onAsk={() => ask("Import the grant terms from the attached document.", {})}
-              />
-            ) : (
-              <div className="eq-callout" role="alert">
-                <div>
-                  <b>Equity data is locked</b>
-                  <p className="small muted">{state.error}</p>
-                  <p className="small muted" style={{ marginTop: 6 }}>Nothing was overwritten. Restore the Keychain item, or reset to start over.</p>
-                </div>
+            <div className="eq-callout" role="alert">
+              <div>
+                <b>Equity data is locked</b>
+                <p className="small muted">{state.error}</p>
+                <p className="small muted" style={{ marginTop: 6 }}>Nothing was overwritten. Restore the Keychain item, or reset to start over.</p>
               </div>
-            )}
+            </div>
           </div>
         </main>
-        {panel}
       </div>
     );
   }
+
+  if (value === null || value.data.setup.status === "in-progress") {
+    return <SetupFlow data={state.data ?? emptyData()} on={on} save={state.save} apply={state.apply} onDone={() => goTo("overview")} loadDemo={() => state.reset("demo")} />;
+  }
+
+  const setup = reviewSetup(value.data, on);
+  const resume = () => {
+    const gap = SETUP_STEPS.find((item) => item.id !== "start" && stepStatus(setup, item.id) === "missing")?.id ?? "review";
+    void state.save({ ...value.data, setup: { ...value.data.setup, status: "in-progress", step: gap } });
+  };
 
   const View = VIEWS[tab];
   return (
@@ -179,6 +150,11 @@ export function EquityPage({ subPath }: PluginNavPanelProps) {
                 <span className="eq-hint">
                   Agents can run <code>equity_scenario</code> from any thread
                 </span>
+                {value.data.demo ? null : (
+                  <button type="button" className="eq-btn gh sm" onClick={resume}>
+                    {setup.percent < 100 ? `Finish setup · ${setup.percent}%` : "Edit setup"}
+                  </button>
+                )}
                 {open ? null : (
                   <button type="button" className="eq-btn gh sm" onClick={() => setOpen(true)}>
                     Ask the assistant
@@ -186,7 +162,7 @@ export function EquityPage({ subPath }: PluginNavPanelProps) {
                 )}
               </div>
             </div>
-            <Header data={value.data} basis={value.basis} setBasis={setBasis} demoReset={() => void state.reset("empty").then(() => goTo("grants"))} />
+            <Header data={value.data} basis={value.basis} setBasis={setBasis} demoReset={() => void state.reset("empty")} />
             <nav className="eq-tabs" aria-label="Equity sections">
               {TABS.map((item) => (
                 <button key={item.id} type="button" className={item.id === tab ? "on" : ""} aria-current={item.id === tab ? "page" : undefined} onClick={() => goTo(item.id)}>

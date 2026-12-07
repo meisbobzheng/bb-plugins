@@ -167,7 +167,7 @@ describe("extraction", () => {
     const result = await assistant.extract({ data: demoData(), on: ON, attachments: [{ name: "holdings.xlsx", base64: zip({ "xl/worksheets/sheet1.xml": "<worksheet/>" }).toString("base64") }] });
     expect(result.company.name.value).toBe("Acme");
     expect(args[args.indexOf("--tools") + 1]).toBe("Read");
-    expect(stdin).toMatch(/1-holdings\.xlsx\.csv/);
+    expect(stdin).toMatch(/\/1\/holdings\.xlsx\.csv/);
     expect(stdin).toContain('"id":"ISO-23"');
   });
 });

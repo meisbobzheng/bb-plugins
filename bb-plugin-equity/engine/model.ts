@@ -99,7 +99,11 @@ export const MARK_KINDS: readonly MarkKind[] = ["bid", "ask", "trade", "tender",
 
 export const isOption = (type: GrantType) => type === "ISO" || type === "NSO";
 
-export const fullyDiluted = (company: Company) => company.commonShares + company.series.reduce((sum, series) => sum + series.shares, 0);
+export const preferredShares = (company: Company) => company.series.reduce((sum, series) => sum + series.shares, 0);
+
+export const fullyDiluted = (company: Company) => company.commonShares + preferredShares(company);
+
+export const commonFromFullyDiluted = (company: Company, total: number) => Math.max(0, Math.round(total) - preferredShares(company));
 
 export const latestFmv = (company: Company): PricePoint | null =>
   company.fmv.reduce<PricePoint | null>((latest, point) => (latest === null || point.date > latest.date ? point : latest), null);

@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { Change } from "./changes";
 import { addMonths, isIsoDay } from "./engine/dates";
-import type { EquityData, GrantType } from "./engine/model";
+import { commonFromFullyDiluted, type EquityData, type GrantType } from "./engine/model";
 import { estimateKey, fmvOn, fullyDilutedFromValuation } from "./engine/setup";
 import type { extractionSchema } from "./schema";
 
@@ -60,7 +60,7 @@ export function convertExtraction(extraction: Extraction, data: EquityData, sele
         op: "set_company",
         summary: "Company details from your documents",
         ...(company.name.value ? { name: company.name.value } : {}),
-        ...(commonShares === null ? {} : { commonShares: Math.round(commonShares) }),
+        ...(commonShares === null ? {} : { commonShares: commonFromFullyDiluted(data.company, commonShares) }),
         ...(Object.keys(preferred).length === 0 ? {} : { preferred }),
       });
     }

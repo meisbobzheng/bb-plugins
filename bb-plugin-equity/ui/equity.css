@@ -258,6 +258,7 @@
 @keyframes eq-flash { from { box-shadow: 0 0 0 2px var(--eq-ac); } to { box-shadow: 0 0 0 2px transparent; } }
 
 .eq-side { width: 400px; flex: none; border-left: 1px solid var(--eq-line); background: var(--eq-card); display: flex; flex-direction: column; min-height: 0; }
+.eq-side.dock { width: auto; border: 1px solid var(--eq-line); border-radius: 16px; position: sticky; top: 12px; max-height: calc(100vh - 140px); overflow: hidden; box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.5); }
 .eq-side-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--eq-line); }
 .eq-side-h h3 { font-size: 14px; flex: 1; }
 .eq-chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
@@ -287,6 +288,7 @@
 
 @media (max-width: 900px) {
   .eq-side { position: absolute; inset: 0 0 0 auto; width: min(400px, 100%); z-index: 5; box-shadow: -20px 0 40px -20px rgb(0 0 0 / 0.6); }
+  .eq-side.dock { position: static; inset: auto; width: auto; max-height: 70vh; box-shadow: none; }
 }
 @media (max-width: 720px) {
   .eq-inner { padding: 16px 14px 32px; }

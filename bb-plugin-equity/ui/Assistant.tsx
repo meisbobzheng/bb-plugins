@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Markdown } from "@get-bb/plugin-sdk/app";
 import type { Change } from "../changes";
 import { LIMITS } from "../channel";
@@ -17,7 +17,7 @@ export interface AskRequest {
 const SUGGESTIONS = ["What is my equity worth today?", "Explain AMT for my ISOs", "Should I exercise before year end?", "I exercised 2,000 ISOs today"];
 const ACCEPT = ".pdf,.csv,.txt,.md,.json,.png,.jpg,.jpeg,.xlsx";
 
-async function toAttachment(file: File): Promise<Attachment> {
+export async function toAttachment(file: File): Promise<Attachment> {
   if (file.size > LIMITS.attachmentBytes) throw new Error(`${file.name} is larger than ${LIMITS.attachmentBytes / 1024 / 1024} MB.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = "";
@@ -68,7 +68,22 @@ function Changes({ message, onApply, onDismiss }: { message: ChatMessage; onAppl
   );
 }
 
-export function AssistantPanel({ context, request, onApply, onClose }: { context: string; request: AskRequest | null; onApply: (changes: readonly Change[], messageId: string) => Promise<void>; onClose: () => void }) {
+const INTRO =
+  "Ask about any term or strategy, or tell me what changed (a new grant, an exercise, a 409A, a tender offer) and I'll propose the edits for you to apply. Attach a grant agreement or Carta export to import it.";
+
+export interface AssistantPanelProps {
+  context: string;
+  request: AskRequest | null;
+  onApply: (changes: readonly Change[], messageId: string) => Promise<void>;
+  onClose?: () => void;
+  title?: string;
+  intro?: ReactNode;
+  top?: ReactNode;
+  suggestions?: readonly string[];
+  variant?: "drawer" | "dock";
+}
+
+export function AssistantPanel({ context, request, onApply, onClose, title = "Assistant", intro = INTRO, top, suggestions = SUGGESTIONS, variant = "drawer" }: AssistantPanelProps) {
   const { messages, error, refresh, rpc } = useChat();
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -130,23 +145,22 @@ export function AssistantPanel({ context, request, onApply, onClose }: { context
   };
 
   return (
-    <aside className="eq-side" aria-label="Equity assistant">
+    <aside className={variant === "dock" ? "eq-side dock" : "eq-side"} aria-label={title}>
       <div className="eq-side-h">
-        <h3>Assistant</h3>
+        <h3>{title}</h3>
         {status === null ? null : <span className="xs faint">{status.available ? `claude · ${status.model}` : "claude CLI not found"}</span>}
         <button type="button" className="eq-icon-btn" aria-label="Clear conversation" title="Clear conversation" onClick={clear} disabled={messages.length === 0}>
           ⌫
         </button>
-        <button type="button" className="eq-icon-btn" aria-label="Close assistant" onClick={onClose}>
-          ×
-        </button>
+        {onClose === undefined ? null : (
+          <button type="button" className="eq-icon-btn" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}>
+            ×
+          </button>
+        )}
       </div>
       <div className="eq-chat" ref={scroller}>
-        {messages.length === 0 && sending === null ? (
-          <div className="small muted">
-            Ask about any term or strategy, or tell me what changed (a new grant, an exercise, a 409A, a tender offer) and I'll propose the edits for you to apply. Attach a grant agreement or Carta export to import it.
-          </div>
-        ) : null}
+        {top}
+        {messages.length === 0 && sending === null ? <div className="small muted">{intro}</div> : null}
         {error === null ? null : <p className="eq-error">{error}</p>}
         {messages.map((message) =>
           message.role === "user" ? (
@@ -176,9 +190,9 @@ export function AssistantPanel({ context, request, onApply, onClose }: { context
         )}
       </div>
       <div className="eq-compose">
-        {messages.length === 0 ? (
+        {messages.length === 0 || variant === "dock" ? (
           <div className="eq-suggest">
-            {SUGGESTIONS.map((suggestion) => (
+            {suggestions.map((suggestion) => (
               <button key={suggestion} type="button" onClick={() => void send(suggestion, [])}>
                 {suggestion}
               </button>

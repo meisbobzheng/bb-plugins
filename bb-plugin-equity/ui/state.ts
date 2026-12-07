@@ -64,7 +64,7 @@ export function useEquityData(): EquityState {
     },
     [rpc],
   );
-  const apply = useCallback(async (changes: readonly Change[], messageId?: string) => setData((await rpc.call("data_apply", { changes: [...changes], messageId })).data), [rpc]);
+  const apply = useCallback(async (changes: readonly Change[], messageId?: string) => setData((await rpc.call("data_apply", { changes: [...changes], ...(messageId === undefined ? {} : { messageId }) })).data), [rpc]);
   const reset = useCallback(async (to: "empty" | "demo") => setData((await rpc.call("data_reset", { to })).data), [rpc]);
   return { data, loaded, error, save, apply, reset };
 }

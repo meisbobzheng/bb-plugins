@@ -9,19 +9,30 @@ when each lot goes long-term, and a glossary for every acronym on the way.
 
 **Set up**
 
-- Open **Equity** in the sidebar. Start with **Add my grants**, drop a grant
-  agreement or Carta export on **Import a grant document**, or **Explore with
-  demo data** first and clear it from the header badge later.
-- On **Grants**, add each grant (ISO, NSO, RSU or RSA) with its grant date,
-  shares, strike or purchase price and vesting schedule. **Record exercise**
-  logs an exercise or early exercise with the FMV that day and an optional
-  83(b) date.
-- **Company and cap table** holds the last round's preferred price, the 409A
-  history, fully diluted common shares and each preferred series with its
-  preference multiple and participation. The waterfall and exercise taxes need
-  these.
-- **Taxes → Your tax profile** sets filing status (single or joint), state
-  (California or none), wages, other income and any AMT credit carried forward.
+- Open **Equity** in the sidebar. A guided setup walks through Start,
+  Company, Grants, Exercises, Taxes and Review, saving as you go. Leave with
+  **Exit setup** and come back from **Finish setup** in the header.
+- **Import from Carta or documents**: drop Carta screenshots, grant
+  agreements and option notices, Form 3921s, 83(b) letters, or CSV and XLSX
+  exports. Your local `claude` reads them and the review table shows every
+  value with its confidence and the exact text it came from. Edit or untick
+  anything, then accept.
+- Every field has a **?** that says where to find it (which Carta page, which
+  line of the notice) and can ask the assistant instead. Unknowns can take a
+  default (vesting start = grant date, 4 years with a 1-year cliff, 10-year
+  expiration, 90-day window, fully diluted shares from valuation ÷ price);
+  defaults carry an amber tag until you confirm them.
+- The **Setup assistant** beside each step shows the plugin's own checks at
+  once (a stale 409A, an ISO strike below the 409A, the $100K ISO limit, a
+  missing 83(b), an exercise FMV that doesn't match the 409A). **Review with
+  assistant** asks your local `claude` to go deeper, and it can look up the
+  company's last round and tender prices on the web, or interview you from
+  scratch.
+- **Review** shows how complete setup is, the estimates left to confirm and a
+  preview of your Overview. Setup can finish once there's a company name, a
+  409A and one grant.
+- Later edits live on **Grants** (grants, exercises, cap table) and
+  **Taxes → Your tax profile**.
 
 **Explore**
 
