@@ -6,6 +6,7 @@
     { "name": "atlas", "source": "./bb-plugin-atlas" },
     { "name": "chime", "source": "./bb-plugin-chime" },
     { "name": "database", "source": "./bb-plugin-database" },
+    { "name": "equity", "source": "./bb-plugin-equity" },
     { "name": "launcher", "source": "./bb-plugin-launcher" },
     { "name": "library", "source": "./bb-plugin-library" },
     { "name": "panel-dock", "source": "./bb-plugin-panel-dock" },
