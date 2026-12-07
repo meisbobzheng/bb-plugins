@@ -1,7 +1,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { LIMITS } from "./channel";
-import { changeSchema, dataSchema } from "./schema";
+import { changeSchema, dataSchema, extractionSchema } from "./schema";
 
 export const chatMessageSchema = z.object({
   id: z.string(),
@@ -32,6 +32,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({ message: z.string().trim().min(1).max(LIMITS.message), attachments: z.array(attachmentSchema).max(LIMITS.attachments).default([]), context: z.string().max(200).default("") }),
     output: z.object({ reply: chatMessageSchema }),
   },
+  import_extract: { input: z.object({ files: z.array(attachmentSchema).min(1).max(LIMITS.importFiles) }), output: z.object({ extraction: extractionSchema }) },
   chat_dismiss: { input: z.object({ messageId: z.string() }), output: z.object({ ok: z.boolean() }) },
   chat_clear: { input: z.null(), output: z.object({ ok: z.boolean() }) },
   status: { input: z.null(), output: z.object({ claude: z.object({ available: z.boolean(), path: z.string(), model: z.string() }) }) },

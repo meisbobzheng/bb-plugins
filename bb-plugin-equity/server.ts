@@ -104,6 +104,7 @@ export default async function plugin(bb: BbPluginApi) {
       publish("chat");
       return { reply };
     },
+    import_extract: async ({ files }) => ({ extraction: await assistant.extract({ data: await store.data(), on: today(), attachments: files }) }),
     chat_dismiss: async ({ messageId }) => {
       await updateMessage(messageId, { status: "dismissed" });
       return { ok: true };

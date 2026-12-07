@@ -6,10 +6,12 @@ import { latestFmv, latestMark, type EquityData } from "./engine/model";
 import { allocateIsos, amtFreeIsos, exerciseCost } from "./engine/scenarios";
 import { alerts } from "./engine/timeline";
 import { vestedValue } from "./engine/vesting";
+import type { z } from "zod";
 import type { Attachment } from "./contract";
-import { assistantJsonSchema, assistantReplySchema } from "./schema";
+import type { Extraction } from "./extraction";
+import { assistantJsonSchema, assistantReplySchema, extractionSchema, toJsonSchema } from "./schema";
 import type { ChatMessage } from "./store";
-import type { Change } from "./changes";
+import { xlsxToCsv } from "./xlsx";
 
 const HISTORY_TURNS = 12;
 const TOOLS = ["WebSearch", "WebFetch", "Read"];
@@ -23,6 +25,14 @@ export const SYSTEM_PROMPT = [
   "When asked to find secondary prices, search the web for recent secondary trades, bids, asks, tender offers or Caplight/Forge/Hiive/EquityZen estimates for the user's company. Propose add_mark changes only for quotes you actually found, with the source URL in note, and say how confident you are.",
   "Every change needs a one-line summary. The user reviews and applies changes, so describe them plainly in your reply as well.",
   "These are estimates, not tax or investment advice; say so briefly when giving tax or sell advice.",
+  "When the context says the user is in setup, you are their setup guide: review the step they name, point out what is missing or inconsistent using the checks the plugin lists, explain where to find each missing value (which Carta page, which line of a grant agreement or Form 3921), ask at most three short follow-up questions, and propose changes for anything they tell you. When they ask you to look up public information, search the web for the company's latest priced round (series, price per share, date, post-money valuation) and recent tender or secondary prices, and propose set_company, add_fmv or add_mark changes only with cited sources. Mark values you estimated with mark_estimates using keys like company.commonShares.",
+].join(" ");
+
+export const EXTRACT_PROMPT = [
+  "You extract startup equity data from the user's documents: Carta portfolio, grant detail and vesting schedule screenshots, Carta exports, option grant notices and agreements, Form 3921s and 83(b) letters.",
+  "Read every attached file with the Read tool. Report exactly what the documents say. Use null when a value is not shown; never guess. Give each value a confidence (high when printed clearly, medium when derived, for example a vesting start computed from a schedule, low when the image is unclear) and a source with the file name and the exact text.",
+  "Return one grant per grant in the documents. When a grant matches one the user already has (same type, grant date and share count), reuse its id. Otherwise use ids like ISO-23: the type and the two-digit grant year, adding -2 for a second grant that year.",
+  "Exercises and early exercises go in lots, with the fair market value on the exercise date (Form 3921 box 4). A 409A price shown on a page goes in fmv with its date. Use YYYY-MM-DD dates and plain numbers.",
 ].join(" ");
 
 export interface CommandResult {
@@ -55,7 +65,7 @@ export const spawnRunner: CommandRunner = (command, args, { stdin, cwd, timeoutM
     child.stdin.end(stdin);
   });
 
-export function parseResult(stdout: string): { reply: string; changes: Change[] } {
+export function parseResult<T>(stdout: string, schema: z.ZodType<T>): T {
   for (const line of stdout.split("\n").reverse()) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) continue;
@@ -67,11 +77,24 @@ export function parseResult(stdout: string): { reply: string; changes: Change[] 
     }
     if (parsed.type !== "result") continue;
     if (parsed.is_error === true || parsed.subtype !== "success") throw new Error(`claude could not answer: ${String(parsed.result ?? parsed.subtype).slice(0, 500)}`);
-    const reply = assistantReplySchema.safeParse(parsed.structured_output);
-    if (!reply.success) throw new Error(`claude returned changes this plugin can't apply: ${reply.error.issues[0]?.message ?? "invalid output"}`);
-    return reply.data;
+    const result = schema.safeParse(parsed.structured_output);
+    if (!result.success) throw new Error(`claude returned something this plugin can't use: ${result.error.issues[0]?.message ?? "invalid output"}`);
+    return result.data;
   }
   throw new Error(`claude returned no result: ${stdout.trim().slice(0, 500) || "(empty output)"}`);
+}
+
+async function materialize(dir: string, attachments: readonly Attachment[]): Promise<string[]> {
+  const files: string[] = [];
+  for (const [index, attachment] of attachments.entries()) {
+    const name = `${index + 1}-${path.basename(attachment.name).replace(/[^\w.-]+/g, "_")}`;
+    const bytes = Buffer.from(attachment.base64, "base64");
+    const spreadsheet = /\.xlsx$/i.test(name);
+    const file = path.join(dir, spreadsheet ? `${name}.csv` : name);
+    await writeFile(file, spreadsheet ? xlsxToCsv(bytes) : bytes);
+    files.push(file);
+  }
+  return files;
 }
 
 function snapshot(data: EquityData | null, on: string): string {
@@ -114,40 +137,36 @@ export interface AssistantOptions {
 
 export function createAssistant(options: AssistantOptions) {
   const run = options.run ?? spawnRunner;
+  async function invoke<T>(request: { system: string; schema: z.ZodType<T>; jsonSchema: string; tools: readonly string[]; attachments: readonly Attachment[]; prompt: (files: string[]) => string }): Promise<T> {
+    const dir = await mkdtemp(path.join(tmpdir(), "bb-equity-"));
+    try {
+      const files = await materialize(dir, request.attachments);
+      const args = ["-p", "--output-format", "json", "--model", await options.model(), "--no-session-persistence", "--system-prompt", request.system, "--json-schema", request.jsonSchema, "--tools", request.tools.join(","), "--allowedTools", ...request.tools, "--add-dir", dir];
+      const result = await run(await options.claudePath(), args, { stdin: request.prompt(files), cwd: dir, timeoutMs: options.timeoutMs });
+      if (result.code !== 0 && result.stdout.trim() === "") throw new Error(`claude exited with ${result.code ?? "a signal"}: ${result.stderr.trim().slice(0, 500) || "no output"}`);
+      return parseResult(result.stdout, request.schema);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
   return {
-    async ask(input: { data: EquityData | null; on: string; context: string; history: readonly ChatMessage[]; message: string; attachments: readonly Attachment[] }) {
-      const dir = await mkdtemp(path.join(tmpdir(), "bb-equity-"));
-      try {
-        const files: string[] = [];
-        for (const [index, attachment] of input.attachments.entries()) {
-          const file = path.join(dir, `${index + 1}-${path.basename(attachment.name).replace(/[^\w.-]+/g, "_")}`);
-          await writeFile(file, Buffer.from(attachment.base64, "base64"));
-          files.push(file);
-        }
-        const args = [
-          "-p",
-          "--output-format",
-          "json",
-          "--model",
-          await options.model(),
-          "--no-session-persistence",
-          "--system-prompt",
-          SYSTEM_PROMPT,
-          "--json-schema",
-          assistantJsonSchema(),
-          "--tools",
-          TOOLS.join(","),
-          "--allowedTools",
-          ...TOOLS,
-          "--add-dir",
-          dir,
-        ];
-        const result = await run(await options.claudePath(), args, { stdin: buildPrompt({ ...input, files }), cwd: dir, timeoutMs: options.timeoutMs });
-        if (result.code !== 0 && result.stdout.trim() === "") throw new Error(`claude exited with ${result.code ?? "a signal"}: ${result.stderr.trim().slice(0, 500) || "no output"}`);
-        return parseResult(result.stdout);
-      } finally {
-        await rm(dir, { recursive: true, force: true });
-      }
+    ask(input: { data: EquityData | null; on: string; context: string; history: readonly ChatMessage[]; message: string; attachments: readonly Attachment[] }) {
+      return invoke({ system: SYSTEM_PROMPT, schema: assistantReplySchema, jsonSchema: assistantJsonSchema(), tools: TOOLS, attachments: input.attachments, prompt: (files) => buildPrompt({ ...input, files }) });
+    },
+    extract(input: { data: EquityData | null; on: string; attachments: readonly Attachment[] }): Promise<Extraction> {
+      return invoke({
+        system: EXTRACT_PROMPT,
+        schema: extractionSchema,
+        jsonSchema: toJsonSchema(extractionSchema),
+        tools: ["Read"],
+        attachments: input.attachments,
+        prompt: (files) =>
+          [
+            `Today is ${input.on}.`,
+            input.data === null || input.data.grants.length === 0 ? "The user has no grants yet." : `The user's existing grants: ${JSON.stringify(input.data.grants.map(({ id, type, grantDate, shares, strike }) => ({ id, type, grantDate, shares, strike })))}`,
+            ["Files:", ...files.map((file) => `- ${file}`)].join("\n"),
+          ].join("\n\n"),
+      });
     },
   };
 }

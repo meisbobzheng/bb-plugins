@@ -102,6 +102,9 @@ export function applyChange(data: EquityData, change: Change, newId: (prefix: st
       break;
     case "start_fresh":
       return emptyData();
+    case "mark_estimates":
+      next.setup.estimates = [...new Set([...next.setup.estimates.filter((key) => !change.remove.includes(key)), ...change.add])];
+      break;
   }
   return next;
 }

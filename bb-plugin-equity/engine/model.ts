@@ -74,9 +74,19 @@ export interface Outcome {
   probability: number;
 }
 
+export type SetupStep = "start" | "company" | "grants" | "exercises" | "taxes" | "review";
+
+export interface Setup {
+  status: "in-progress" | "done";
+  step: SetupStep;
+  estimates: string[];
+  confirmed: string[];
+}
+
 export interface EquityData {
   version: 1;
   demo: boolean;
+  setup: Setup;
   profile: Profile;
   company: Company;
   grants: Grant[];
@@ -109,6 +119,7 @@ export function emptyData(): EquityData {
   return {
     version: 1,
     demo: false,
+    setup: { status: "in-progress", step: "start", estimates: [], confirmed: [] },
     profile: { filing: "single", state: "CA", wages: 0, otherIncome: 0, amtCredit: 0 },
     company: { name: "", commonShares: 0, series: [], preferred: { date: "", price: 0, round: "" }, fmv: [] },
     grants: [],
@@ -133,6 +144,7 @@ export function demoData(): EquityData {
   return {
     version: 1,
     demo: true,
+    setup: { status: "done", step: "review", estimates: [], confirmed: [] },
     profile: { filing: "single", state: "CA", wages: 210_000, otherIncome: 0, amtCredit: 0 },
     company: {
       name: "Halcyon Robotics",

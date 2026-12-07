@@ -4,7 +4,7 @@ import { describeExercise, describePosition, describeScenario } from "./agent";
 import { buildPrompt, createAssistant, parseResult } from "./assistant";
 import { applyChanges, ChangeError, type Change } from "./changes";
 import { demoData, emptyData } from "./engine/model";
-import { assistantJsonSchema } from "./schema";
+import { assistantJsonSchema, assistantReplySchema } from "./schema";
 import { createStore, type Kv } from "./store";
 import { open, seal, staticKey, VaultError } from "./vault";
 
@@ -90,9 +90,9 @@ describe("assistant", () => {
   });
   it("parses structured output and rejects invalid changes", () => {
     const ok = JSON.stringify({ type: "result", subtype: "success", is_error: false, structured_output: { reply: "Done", changes: [{ op: "remove_mark", summary: "Drop", id: "m1" }] } });
-    expect(parseResult(ok).changes).toHaveLength(1);
+    expect(parseResult(ok, assistantReplySchema).changes).toHaveLength(1);
     const bad = JSON.stringify({ type: "result", subtype: "success", is_error: false, structured_output: { reply: "x", changes: [{ op: "explode" }] } });
-    expect(() => parseResult(bad)).toThrow(/can't apply/);
+    expect(() => parseResult(bad, assistantReplySchema)).toThrow(/can't use/);
   });
   it("puts the data, history and attachments in the prompt", () => {
     const prompt = buildPrompt({
