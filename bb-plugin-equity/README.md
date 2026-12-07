@@ -37,11 +37,14 @@ when each lot goes long-term, and a glossary for every acronym on the way.
 **Explore**
 
 - **Overview**: vested value on the basis picked in the header (preferred,
-  409A or the latest secondary quote), how it splits into owned shares,
-  options and RSUs, a price history chart, the next vest and what's coming up.
+  409A or the latest secondary quote) with the unvested amount beside it, how
+  it splits into owned shares, options and RSUs, a vesting-schedule chart of
+  vested and still-to-vest value up to full vest, a price history chart, the
+  next vest and what's coming up.
 - **Scenarios**: drag the exit valuation, future dilution and exit date. The
   waterfall turns the exit into a common share price, then four strategies are
-  compared after tax: exercise everything now and hold, exercise the AMT-free
+  compared after tax, counting shares vested today, vested by the exit (if you
+  stay) or everything granted (as if fully accelerated): exercise everything now and hold, exercise the AMT-free
   amount now, exercise at the exit, or sell on the secondary market today.
   Set your own odds for bust-to-moon outcomes to get an expected value and a
   downside.

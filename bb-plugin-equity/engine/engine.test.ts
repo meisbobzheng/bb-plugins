@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { addMonths, monthsBetween } from "./dates";
 import { compactMoney, money, parseAmount } from "./format";
 import { demoData, type Grant, type Profile } from "./model";
-import { allocateIsos, amtFreeIsos, exerciseCost, expected, isQualifying, saleIncome, strategies } from "./scenarios";
+import { allocateIsos, amtFreeIsos, exerciseCost, expected, isQualifying, rsuSettlement, saleIncome, strategies } from "./scenarios";
 import { yearTax } from "./tax";
 import { alerts, timeline } from "./timeline";
-import { holding, nextVest, valueParts, vestedAt, vestedValue } from "./vesting";
+import { holding, nextVest, valueParts, vestedAt, vestedValue, vestingCurve } from "./vesting";
 import { exitForPrice, waterfall } from "./waterfall";
 
 const ON = "2026-12-06";
@@ -57,6 +57,13 @@ describe("vesting", () => {
     const h = holding(g, ON);
     expect(h).toMatchObject({ vested: 45_000, owned: 10_000, ownedVested: 10_000, vestedOptions: 35_000 });
     expect(nextVest(g, ON)).toEqual({ date: "2027-01-01", shares: 1_000 });
+  });
+  it("draws the vesting curve up to everything granted", () => {
+    const curve = vestingCurve(demoData(), 14.2, ON);
+    expect(curve.vestedNow).toBeCloseTo(778_625, 0);
+    expect(curve.total).toBeCloseTo(976_300, 0);
+    expect(curve.points.some((point) => point.date === ON)).toBe(true);
+    expect(curve.points.map((point) => point.vested)).toEqual([...curve.points.map((point) => point.vested)].sort((a, b) => a - b));
   });
   it("values the demo position at the preferred price", () => {
     const data = demoData();
@@ -150,6 +157,19 @@ describe("scenarios", () => {
     expect(now?.net).toBeGreaterThan(atExit?.net ?? 0);
     expect(atExit?.cashNow).toBe(0);
     expect(secondary?.fees).toBeGreaterThan(0);
+  });
+  it("counts unvested shares by the exit date or in full", () => {
+    const price = waterfall(data.company, 1.5e9).commonPrice;
+    const net = (scope: "vested" | "by-exit" | "all") => strategies(data, ON, { exitPrice: price, exitDate: "2028-06-30", include: ["at-exit"], scope })[0]!;
+    expect(net("vested").sharesSold).toBe(57_500);
+    expect(net("by-exit").sharesSold).toBe(15_000 + 40_000 + 9_500);
+    expect(net("all").sharesSold).toBe(15_000 + 40_000 + 12_000);
+    expect(net("by-exit").net).toBeGreaterThan(net("vested").net);
+    expect(net("by-exit").notes.join(" ")).toMatch(/vest before the exit/);
+    const [secondary] = strategies(data, ON, { exitPrice: price, exitDate: "2028-06-30", include: ["secondary"], scope: "all" });
+    expect(secondary?.sharesSold).toBe(57_500);
+    expect(rsuSettlement(data, "2028-06-30", price, "all", ON).shares).toBe(6_000);
+    expect(rsuSettlement(data, "2028-06-30", price, "vested", ON).shares).toBe(0);
   });
   it("loses the exercise cost in a bust", () => {
     const [now] = strategies(data, ON, { exitPrice: 0, exitDate: "2028-06-30", include: ["exercise-now"] });

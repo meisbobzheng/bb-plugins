@@ -1,6 +1,6 @@
 import { addMonths, yearOf } from "./dates";
 import { money } from "./format";
-import { latestFmv, latestMark, type EquityData, type Grant, type GrantType } from "./model";
+import { isOption, latestFmv, latestMark, type EquityData, type Grant, type GrantType } from "./model";
 import { ZERO_TAX, amtOwed, incrementalTax, type Income, type TaxBreakdown } from "./tax";
 import { holding, vestedAt } from "./vesting";
 import { waterfall } from "./waterfall";
@@ -15,6 +15,12 @@ export const STRATEGY_NAMES: Record<StrategyKey, string> = {
   "at-exit": "Exercise at exit",
   secondary: "Sell on secondary now",
 };
+
+export type ShareScope = "vested" | "by-exit" | "all";
+
+export const SCOPE_NAMES: Record<ShareScope, string> = { vested: "Vested today", "by-exit": "Vested by exit", all: "Everything granted" };
+
+export const countedShares = (grant: Grant, on: string, saleDate: string, scope: ShareScope) => (scope === "all" ? grant.shares : vestedAt(grant, scope === "vested" ? on : saleDate));
 
 export interface Allocation {
   grantId: string;
@@ -82,8 +88,8 @@ export function saleIncome(lot: SaleLot, saleDate: string, price: number): Incom
   return longTerm ? { capitalGains: gain } : { ordinary: gain };
 }
 
-function sellableLots(grant: Grant, saleDate: string): SaleLot[] {
-  let remaining = Math.min(grant.lots.reduce((sum, lot) => sum + lot.shares, 0), vestedAt(grant, saleDate));
+function sellableLots(grant: Grant, counted: number): SaleLot[] {
+  let remaining = Math.min(grant.lots.reduce((sum, lot) => sum + lot.shares, 0), counted);
   const lots: SaleLot[] = [];
   for (const lot of [...grant.lots].sort((a, b) => a.date.localeCompare(b.date))) {
     const shares = Math.min(lot.shares, remaining);
@@ -100,6 +106,7 @@ export interface Plan {
   saleDate: string;
   salePrice: number;
   fee: number;
+  scope?: ShareScope;
 }
 
 export function simulate(data: EquityData, on: string, plan: Plan): Strategy {
@@ -112,12 +119,15 @@ export function simulate(data: EquityData, on: string, plan: Plan): Strategy {
   let strikeAtSale = 0;
   let sharesSold = 0;
   let disqualified = 0;
+  let unvested = 0;
 
   for (const grant of data.grants) {
     if (grant.type === "RSU") continue;
     const entry = holding(grant, on);
+    const counted = plan.key === "secondary" ? entry.vested : countedShares(grant, on, plan.saleDate, plan.scope ?? "vested");
+    unvested += Math.max(0, counted - entry.vested);
     const now = Math.min(entry.vestedOptions, plan.exerciseNow.find((item) => item.grantId === grant.id)?.shares ?? 0);
-    const lots = sellableLots(grant, plan.saleDate);
+    const lots = sellableLots(grant, counted);
     if (now > 0) {
       strikeNow += now * grant.strike;
       const spread = Math.max(0, fmvNow - grant.strike) * now;
@@ -130,7 +140,7 @@ export function simulate(data: EquityData, on: string, plan: Plan): Strategy {
       sharesSold += lot.shares;
       if (lot.type === "ISO" && !isQualifying(lot, plan.saleDate) && lot.fmv > lot.strike) disqualified += lot.shares;
     }
-    const atSale = entry.vestedOptions - now;
+    const atSale = isOption(grant.type) ? Math.max(0, counted - entry.owned - now) : 0;
     if (atSale > 0 && plan.salePrice > grant.strike) {
       strikeAtSale += atSale * grant.strike;
       const spread = (plan.salePrice - grant.strike) * atSale;
@@ -151,6 +161,8 @@ export function simulate(data: EquityData, on: string, plan: Plan): Strategy {
   } else {
     taxAtSale = incrementalTax(data.profile, saleYear, incomes.get(saleYear) ?? {});
   }
+  if (unvested > 0) notes.push(`Includes ${unvested.toLocaleString("en-US")} shares that ${plan.scope === "all" ? "are unvested today, as if fully accelerated" : "vest before the exit, if you stay"}`);
+  if (plan.key === "secondary" && data.grants.some((grant) => vestedAt(grant, on) < grant.shares)) notes.push("Only shares vested today can be sold");
   if (disqualified > 0) notes.push(`${disqualified.toLocaleString("en-US")} ISO shares sold as a disqualifying disposition`);
   if (plan.fee > 0) notes.push(`${Math.round(plan.fee * 100)}% platform fee; company ROFR may apply`);
 
@@ -237,18 +249,19 @@ export interface StrategyOptions {
   exitPrice: number;
   exitDate: string;
   include?: readonly StrategyKey[];
+  scope?: ShareScope;
 }
 
-export function strategies(data: EquityData, on: string, { exitPrice, exitDate, include }: StrategyOptions): Strategy[] {
+export function strategies(data: EquityData, on: string, { exitPrice, exitDate, include, scope = "vested" }: StrategyOptions): Strategy[] {
   const wanted = (key: StrategyKey) => include === undefined || include.includes(key);
   const allVested = data.grants.filter((grant) => grant.type === "ISO" || grant.type === "NSO").map((grant) => ({ grantId: grant.id, shares: holding(grant, on).vestedOptions }));
   const out: Strategy[] = [];
-  if (wanted("exercise-now")) out.push(simulate(data, on, { key: "exercise-now", exerciseNow: allVested, saleDate: exitDate, salePrice: exitPrice, fee: 0 }));
+  if (wanted("exercise-now")) out.push(simulate(data, on, { key: "exercise-now", exerciseNow: allVested, saleDate: exitDate, salePrice: exitPrice, fee: 0, scope }));
   if (wanted("amt-free")) {
     const free = amtFreeIsos(data, on);
-    if (free > 0) out.push(simulate(data, on, { key: "amt-free", exerciseNow: allocateIsos(data, on, free), saleDate: exitDate, salePrice: exitPrice, fee: 0 }));
+    if (free > 0) out.push(simulate(data, on, { key: "amt-free", exerciseNow: allocateIsos(data, on, free), saleDate: exitDate, salePrice: exitPrice, fee: 0, scope }));
   }
-  if (wanted("at-exit")) out.push(simulate(data, on, { key: "at-exit", exerciseNow: [], saleDate: exitDate, salePrice: exitPrice, fee: 0 }));
+  if (wanted("at-exit")) out.push(simulate(data, on, { key: "at-exit", exerciseNow: [], saleDate: exitDate, salePrice: exitPrice, fee: 0, scope }));
   const mark = latestMark(data.marks);
   if (wanted("secondary") && mark !== null) out.push(simulate(data, on, { key: "secondary", exerciseNow: [], saleDate: on, salePrice: mark.price, fee: SECONDARY_FEE }));
   return out;
@@ -270,10 +283,10 @@ export interface Expected {
   probabilityTotal: number;
 }
 
-export function expected(data: EquityData, on: string, options: { key: StrategyKey; exitDate: string; dilution: number; probabilities?: readonly number[] }): Expected {
+export function expected(data: EquityData, on: string, options: { key: StrategyKey; exitDate: string; dilution: number; probabilities?: readonly number[]; scope?: ShareScope }): Expected {
   const rows = data.outcomes.map((outcome, index) => {
     const price = waterfall(data.company, outcome.exit, options.dilution).commonPrice;
-    const [strategy] = strategies(data, on, { exitPrice: price, exitDate: options.exitDate, include: [options.key] });
+    const [strategy] = strategies(data, on, { exitPrice: price, exitDate: options.exitDate, include: [options.key], scope: options.scope });
     return { id: outcome.id, label: outcome.label, exit: outcome.exit, probability: options.probabilities?.[index] ?? outcome.probability, price, net: strategy?.net ?? 0 };
   });
   const probabilityTotal = rows.reduce((sum, row) => sum + row.probability, 0);
@@ -288,8 +301,8 @@ export interface RsuSettlement {
   tax: TaxBreakdown;
 }
 
-export function rsuSettlement(data: EquityData, exitDate: string, price: number): RsuSettlement {
-  const shares = data.grants.filter((grant) => grant.type === "RSU").reduce((sum, grant) => sum + vestedAt(grant, exitDate), 0);
+export function rsuSettlement(data: EquityData, exitDate: string, price: number, scope: ShareScope = "by-exit", on = exitDate): RsuSettlement {
+  const shares = data.grants.filter((grant) => grant.type === "RSU").reduce((sum, grant) => sum + countedShares(grant, on, exitDate, scope), 0);
   const gross = shares * price;
   return { shares, gross, tax: incrementalTax(data.profile, yearOf(exitDate), { wages: gross }) };
 }

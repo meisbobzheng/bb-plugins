@@ -3,11 +3,11 @@ import { z } from "zod";
 import { addMonths, isIsoDay } from "./engine/dates";
 import { compactMoney, count, money } from "./engine/format";
 import { latestFmv, latestMark, type EquityData } from "./engine/model";
-import { allocateIsos, amtFreeIsos, exerciseCost, strategies, vestedIsoOptions, type Allocation } from "./engine/scenarios";
+import { allocateIsos, amtFreeIsos, exerciseCost, rsuSettlement, SCOPE_NAMES, strategies, vestedIsoOptions, type Allocation, type ShareScope } from "./engine/scenarios";
 import type { TaxBreakdown } from "./engine/tax";
 import { tablesFor } from "./engine/tables";
 import { alerts } from "./engine/timeline";
-import { holdings, vestedValue } from "./engine/vesting";
+import { fullVestDate, holdings, vestedValue } from "./engine/vesting";
 import { exitForPrice, waterfall } from "./engine/waterfall";
 
 export const POSITION_TOOL = "equity_position";
@@ -46,11 +46,13 @@ export function describePosition(data: EquityData, on: string): string {
   const rows = holdings(data, on).map(({ grant, vested, owned, vestedOptions }) =>
     `${grant.id}\t${grant.type}${grant.doubleTrigger ? " double-trigger" : ""}\tgranted ${grant.grantDate}\t${count(grant.shares)} sh\tstrike ${money(grant.strike, 2)}\tvested ${count(vested)}\texercised ${count(owned)}\tvested unexercised ${count(vestedOptions)}`,
   );
+  const end = fullVestDate(data) || on;
   const upcoming = alerts(data, on).map((alert) => `- ${alert.date} (${alert.days} days): ${alert.title}. ${alert.detail}`);
   return [
     `${data.company.name || "Company"}${data.demo ? " (demo data, not the user's real numbers)" : ""} as of ${on}`,
     `Prices: ${bases.join("; ")}`,
     `Vested value: ${values.join("; ")}`,
+    `Unvested at preferred: ${money(vestedValue(data, data.company.preferred.price, end) - vestedValue(data, data.company.preferred.price, on))}${end > on ? `, fully vested ${end}` : ""}`,
     `Tax profile: ${data.profile.filing}, ${data.profile.state === "none" ? "no state income tax" : data.profile.state}, ${money(data.profile.wages)} wages`,
     "",
     "Grants:",
@@ -59,10 +61,12 @@ export function describePosition(data: EquityData, on: string): string {
   ].join("\n");
 }
 
-export function describeScenario(data: EquityData, on: string, input: { exitValuation?: number; sharePrice?: number; exitDate: string; dilution: number }): string {
+export function describeScenario(data: EquityData, on: string, input: { exitValuation?: number; sharePrice?: number; exitDate: string; dilution: number; scope?: ShareScope }): string {
+  const scope = input.scope ?? "by-exit";
   const exit = input.exitValuation ?? exitForPrice(data.company, input.sharePrice ?? 0, input.dilution);
   const flow = waterfall(data.company, exit, input.dilution);
-  const list = strategies(data, on, { exitPrice: flow.commonPrice, exitDate: input.exitDate });
+  const list = strategies(data, on, { exitPrice: flow.commonPrice, exitDate: input.exitDate, scope });
+  const rsu = rsuSettlement(data, input.exitDate, flow.commonPrice, scope, on);
   const best = list.reduce((a, b) => (b.net > a.net ? b : a), list[0]!);
   return [
     `Exit ${compactMoney(exit)} on ${input.exitDate}${input.dilution > 0 ? ` after ${Math.round(input.dilution * 100)}% more dilution` : ""}: common ${money(flow.commonPrice, 2)} per share.`,
@@ -76,7 +80,9 @@ export function describeScenario(data: EquityData, on: string, input: { exitValu
       ].join("\n"),
     ),
     "",
-    "Covers vested equity only; RSUs settle separately at a liquidity event. Estimates, not tax advice.",
+    `Shares counted: ${SCOPE_NAMES[scope].toLowerCase()}${scope === "by-exit" ? ", assuming the user stays until the exit" : scope === "all" ? ", as if fully accelerated" : ""}. Secondary sales use shares vested today.`,
+    ...(rsu.shares > 0 ? [`RSUs settling at the exit: ${count(rsu.shares)} shares, ${money(rsu.gross)} gross, ${money(rsu.tax.total)} tax, ${money(rsu.gross - rsu.tax.total)} net.`] : []),
+    "Estimates, not tax advice.",
   ].join("\n");
 }
 
@@ -133,10 +139,11 @@ export function registerAgentTools(bb: BbPluginApi, load: () => Promise<EquityDa
       sharePrice: z.number().positive().max(1e6).optional().describe("Common share price at exit, used when exitValuation is not given"),
       exitDate: z.string().refine(isIsoDay).optional().describe("Exit date YYYY-MM-DD; defaults to 18 months from today"),
       dilution: z.number().min(0).max(0.6).default(0).describe("Extra dilution from future rounds before the exit, 0 to 0.6"),
+      count: z.enum(["vested", "by-exit", "all"]).default("by-exit").describe("Shares counted: vested today, vested by the exit date if the user stays (default), or everything granted as if fully accelerated"),
     }),
-    execute: ({ exitValuation, sharePrice, exitDate, dilution }) => {
+    execute: ({ exitValuation, sharePrice, exitDate, dilution, count: scope }) => {
       if (exitValuation === undefined && sharePrice === undefined) return failure(new Error("Pass exitValuation or sharePrice."));
-      return withData((data, on) => describeScenario(data, on, { exitValuation, sharePrice, exitDate: exitDate ?? addMonths(on, 18), dilution }));
+      return withData((data, on) => describeScenario(data, on, { exitValuation, sharePrice, exitDate: exitDate ?? addMonths(on, 18), dilution, scope }));
     },
   });
 

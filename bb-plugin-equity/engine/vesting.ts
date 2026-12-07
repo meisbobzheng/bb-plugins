@@ -73,3 +73,27 @@ export function nextVest(grant: Grant, after: string): { date: string; shares: n
   }
   return null;
 }
+
+export interface VestPoint {
+  date: string;
+  vested: number;
+}
+
+export interface VestingCurve {
+  points: VestPoint[];
+  total: number;
+  vestedNow: number;
+  from: string;
+  to: string;
+}
+
+export function vestingCurve(data: EquityData, price: number, on: string): VestingCurve {
+  const starts = data.grants.map((grant) => grant.vestStart).sort();
+  const end = fullVestDate(data);
+  const from = `${(starts[0] ?? on).slice(0, 7)}-01`;
+  const to = addMonths(end > on ? end : on, 1);
+  const points: VestPoint[] = [];
+  for (let date = from; date <= to; date = addMonths(date, 1)) points.push({ date, vested: vestedValue(data, price, date) });
+  if (on >= from && on <= to && !points.some((point) => point.date === on)) points.splice(points.findIndex((point) => point.date > on), 0, { date: on, vested: vestedValue(data, price, on) });
+  return { points, total: vestedValue(data, price, to), vestedNow: vestedValue(data, price, on), from, to };
+}

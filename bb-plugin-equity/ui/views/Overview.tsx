@@ -3,8 +3,8 @@ import { addMonths, daysBetween } from "../../engine/dates";
 import { count, money, monthDay, monthYear, percent, relativeDays, shortDate } from "../../engine/format";
 import type { Mark } from "../../engine/model";
 import { timeline } from "../../engine/timeline";
-import { fullVestDate, holdingValue, holdings, valueParts, vestedValue } from "../../engine/vesting";
-import { PriceChart } from "../charts";
+import { fullVestDate, holdingValue, holdings, valueParts, vestedValue, vestingCurve, type VestPoint } from "../../engine/vesting";
+import { PriceChart, VestingChart } from "../charts";
 import { useEquity } from "../context";
 import { Dot, EmptyCard, KIND_STYLE, Seg, Stat, Term, TypeBadge, signClass } from "../kit";
 
@@ -42,6 +42,66 @@ function Readout({ mark, fallback, preferred, fmvAt }: { mark: Mark | null; fall
   );
 }
 
+function VestingCard() {
+  const { data, on, basisPrice } = useEquity();
+  const [hover, setHover] = useState<VestPoint | null>(null);
+  const curve = useMemo(() => vestingCurve(data, basisPrice, on), [data, basisPrice, on]);
+  const unvested = curve.total - curve.vestedNow;
+  const end = fullVestDate(data);
+  const gain = (months: number) => vestedValue(data, basisPrice, addMonths(on, months)) - curve.vestedNow;
+  const shown = hover ?? { date: on, vested: curve.vestedNow };
+  const milestones = [
+    { label: "Vesting in the next 6 months", value: gain(6), sub: `by ${monthYear(addMonths(on, 6))}` },
+    { label: "Vesting in the next 12 months", value: gain(12), sub: `by ${monthYear(addMonths(on, 12))}` },
+    { label: "Unvested today", value: unvested, sub: end > on ? `fully vested ${shortDate(end)}` : "nothing left to vest" },
+  ];
+  if (data.grants.length === 0 || basisPrice <= 0) return null;
+  return (
+    <div className="eq-card">
+      <div className="eq-card-h">
+        <div>
+          <h3>Vesting schedule</h3>
+          <div className="small muted" style={{ marginTop: 2 }}>
+            What you've earned so far, and what's still to <Term id="vesting">vest</Term>, at {money(basisPrice, 2)} per share.
+          </div>
+        </div>
+      </div>
+      <div className="eq-readout" style={{ marginTop: 0 }}>
+        <span className="faint">{shown.date === on ? "Today" : shortDate(shown.date)}</span>
+        <span>
+          <i style={{ background: "#22c55e" }} />
+          Vested <b>{money(shown.vested)}</b>
+        </span>
+        <span>
+          <i style={{ background: "var(--eq-ac)" }} />
+          Still to vest <b>{money(Math.max(0, curve.total - shown.vested))}</b>
+        </span>
+        <span className="faint">{curve.total > 0 ? `${Math.round((shown.vested / curve.total) * 100)}% of ${money(curve.total)}` : ""}</span>
+      </div>
+      <VestingChart points={curve.points} from={curve.from} to={curve.to} on={on} total={curve.total} height={200} onHover={setHover} />
+      <div className="eq-legend">
+        <span>
+          <i className="eq-sw" style={{ background: "#22c55e" }} />
+          Vested value
+        </span>
+        <span>
+          <i className="eq-sw" style={{ background: "repeating-linear-gradient(90deg, var(--eq-ac) 0 3px, transparent 3px 6px)", height: 8 }} />
+          Unvested
+        </span>
+      </div>
+      <div className="eq-comp">
+        {milestones.map((item) => (
+          <div key={item.label}>
+            <div className="eq-lbl">{item.label}</div>
+            <div className="v">{item.value > 0.5 ? `+${money(item.value)}` : money(0)}</div>
+            <div className="s">{item.sub}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewView() {
   const { data, on, basis, basisPrice, fmv, mark, goTo } = useEquity();
   const [range, setRange] = useState<Range>("2Y");
@@ -51,6 +111,7 @@ export function OverviewView() {
   const reference = fmv === null ? null : vestedValue(data, fmv.price, on);
   const parts = valueParts(data, basisPrice, on);
   const fullDate = fullVestDate(data);
+  const unvested = vestedValue(data, basisPrice, fullDate > on ? fullDate : on) - value;
   const events = useMemo(() => timeline(data, on), [data, on]);
   const nextVest = events.find((event) => event.kind === "vest");
   const vestedOptions = positions.reduce((sum, entry) => sum + entry.vestedOptions, 0);
@@ -96,6 +157,12 @@ export function OverviewView() {
             <div className="xs faint" style={{ marginTop: 3 }}>
               {caption} · {money(basisPrice, 2)} per share
             </div>
+            {unvested > 0.5 ? (
+              <div className="eq-unvested">
+                <span className="eq-tag">+{money(unvested)} unvested</span>
+                <span className="faint xs">{money(value + unvested)} when fully vested</span>
+              </div>
+            ) : null}
           </div>
           <Seg label="Chart range" small value={range} options={(["1Y", "2Y", "All"] as const).map((id) => ({ id, label: id }))} onChange={setRange} />
         </div>
@@ -133,6 +200,7 @@ export function OverviewView() {
           </span>
         </div>
       </div>
+      <VestingCard />
       <div className="eq-stats">
         <Stat label="Total incl. unvested" value={money(vestedValue(data, basisPrice, fullDate || on))} sub={fullDate ? `Fully vested ${shortDate(fullDate)}` : "Nothing left to vest"} />
         <Stat label="Cost to exercise vested" value={money(strike)} sub={`${count(vestedOptions)} vested options`} />

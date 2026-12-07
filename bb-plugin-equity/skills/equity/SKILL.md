@@ -16,13 +16,18 @@ Agents get read-only tools over the same data.
    exercised counts, and deadlines coming up.
 2. For "what if we exit at X" or "what are my shares worth at $Y", call
    `equity_scenario` with `exitValuation` (dollars) or `sharePrice`, plus an
-   optional `exitDate` (YYYY-MM-DD) and `dilution` (0 to 0.6). It runs the
+   optional `exitDate` (YYYY-MM-DD), `dilution` (0 to 0.6) and `count`
+   (`vested` today, `by-exit` if they stay until the exit, the default, or `all`
+   granted as if fully accelerated). It runs the
    liquidation-preference waterfall, then compares exercising now and holding,
    exercising the AMT-free amount now, exercising at the exit, and selling on the
    secondary market today, with tax for each.
 3. For exercise decisions, call `equity_tax` with `isoShares` and/or `nsoShares`.
    Without arguments it reports how many ISOs can be exercised this tax year with
    no AMT, and what that costs.
+
+`equity_position` also reports the unvested value and the full-vest date. Say
+which share count a scenario used when you quote it.
 
 Quote the numbers the tools print. Say that they are estimates, not tax advice,
 and that taxes use the plugin's bundled federal and California tables.

@@ -140,6 +140,9 @@ describe("agent tools", () => {
   it("describes a scenario from a valuation or a share price", () => {
     expect(describeScenario(data, ON, { exitValuation: 1.5e9, exitDate: "2028-06-30", dilution: 0 })).toContain("common $25.86 per share");
     expect(describeScenario(data, ON, { sharePrice: 20, exitDate: "2028-06-30", dilution: 0 })).toContain("(best net)");
+    expect(describeScenario(data, ON, { exitValuation: 1.5e9, exitDate: "2028-06-30", dilution: 0 })).toContain("Shares counted: vested by exit, assuming the user stays");
+    expect(describeScenario(data, ON, { exitValuation: 1.5e9, exitDate: "2028-06-30", dilution: 0, scope: "all" })).toContain("RSUs settling at the exit: 6,000 shares");
+    expect(describePosition(data, ON)).toContain("Unvested at preferred: $197,675, fully vested 2030-01-15");
   });
   it("describes exercise tax and AMT headroom", () => {
     const text = describeExercise(data, ON, {});

@@ -1,7 +1,8 @@
 import { useId, useMemo, useState } from "react";
 import { addMonths, parseDay } from "../engine/dates";
-import { money } from "../engine/format";
+import { compactMoney, money } from "../engine/format";
 import type { Mark, PricePoint } from "../engine/model";
+import type { VestPoint } from "../engine/vesting";
 import { sourceColor, useWidth } from "./kit";
 
 const r1 = (value: number) => Math.round(value * 10) / 10;
@@ -185,6 +186,85 @@ export function PriceChart({ fmv, marks, preferred, from, to, height, variant, o
             <g pointerEvents="none">
               <line x1={r1(frame.x(time(hover.date)))} x2={r1(frame.x(time(hover.date)))} y1={frame.pad.t} y2={base} stroke="currentColor" strokeOpacity={0.25} />
               <circle cx={r1(frame.x(time(hover.date)))} cy={r1(frame.y(hover.price))} r={4.5} fill="var(--eq-tx)" stroke="#22c55e" strokeWidth={2} />
+            </g>
+          )}
+          <rect
+            x={frame.pad.l}
+            y={0}
+            width={width - frame.pad.l - frame.pad.r}
+            height={height}
+            fill="transparent"
+            onMouseMove={(event) => pick(event.nativeEvent.offsetX)}
+            onMouseLeave={() => {
+              setHover(null);
+              onHover?.(null);
+            }}
+          />
+        </svg>
+      )}
+    </div>
+  );
+}
+
+export function VestingChart({ points, from, to, on, total, height, onHover }: { points: readonly VestPoint[]; from: string; to: string; on: string; total: number; height: number; onHover?: (point: VestPoint | null) => void }) {
+  const [ref, measured] = useWidth<HTMLDivElement>();
+  const width = Math.max(300, measured);
+  const id = useId().replace(/:/g, "");
+  const [hover, setHover] = useState<VestPoint | null>(null);
+  const x0 = time(from);
+  const x1 = time(to);
+  const top = Math.max(total, 1) * 1.12;
+  const step = niceStep(top);
+  const max = Math.ceil(top / step) * step;
+  const frame = makeFrame(width, height, x0, x1, max, { l: 4, r: 54, t: 14, b: 24 });
+  const steps = points.map((point, index) => `${index === 0 ? "M" : "H"}${r1(frame.x(time(point.date)))}${index === 0 ? `,${r1(frame.y(point.vested))}` : `V${r1(frame.y(point.vested))}`}`).join("");
+  const right = r1(frame.x(x1));
+  const left = r1(frame.x(x0));
+  const base = r1(frame.y(0));
+  const ceiling = r1(frame.y(total));
+  const today = r1(frame.x(time(on)));
+  const pick = (offsetX: number) => {
+    if (points.length === 0) return;
+    const t = x0 + ((offsetX - frame.pad.l) / (width - frame.pad.l - frame.pad.r)) * (x1 - x0);
+    const nearest = points.reduce((a, b) => (Math.abs(time(b.date) - t) < Math.abs(time(a.date) - t) ? b : a));
+    setHover(nearest);
+    onHover?.(nearest);
+  };
+  return (
+    <div className="eq-chart" ref={ref} style={{ height }}>
+      {measured === 0 ? null : (
+        <svg width={width} height={height} role="img" aria-label="Value vesting over time">
+          <defs>
+            <linearGradient id={`${id}-v`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#22c55e" stopOpacity={0.4} />
+              <stop offset="1" stopColor="#22c55e" stopOpacity={0.04} />
+            </linearGradient>
+            <pattern id={`${id}-u`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="6" height="6" fill="var(--eq-ac)" fillOpacity={0.08} />
+              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--eq-ac)" strokeOpacity={0.28} strokeWidth="1.4" />
+            </pattern>
+          </defs>
+          <Grid frame={frame} max={max} step={step} format={(value) => compactMoney(value)} />
+          <MonthAxis frame={frame} from={from} to={to} />
+          {steps === "" ? null : (
+            <>
+              <path d={`${steps}H${right}V${ceiling}H${left}Z`} fill={`url(#${id}-u)`} />
+              <path d={`${steps}H${right}V${base}H${left}Z`} fill={`url(#${id}-v)`} />
+              <path d={`${steps}H${right}`} fill="none" stroke="#22c55e" strokeWidth={2.2} strokeLinejoin="round" />
+            </>
+          )}
+          <line x1={left} x2={right} y1={ceiling} y2={ceiling} stroke="var(--eq-ac)" strokeDasharray="4 4" strokeWidth={1.2} />
+          <text x={left + 4} y={ceiling - 6} style={{ fill: "var(--eq-ac)" }}>
+            All granted {compactMoney(total)}
+          </text>
+          <line x1={today} x2={today} y1={frame.pad.t} y2={base} stroke="currentColor" strokeOpacity={0.35} strokeDasharray="2 3" />
+          <text x={today + 5} y={frame.pad.t + 10} style={{ fill: "var(--eq-tx2)" }}>
+            Today
+          </text>
+          {hover === null ? null : (
+            <g pointerEvents="none">
+              <line x1={r1(frame.x(time(hover.date)))} x2={r1(frame.x(time(hover.date)))} y1={frame.pad.t} y2={base} stroke="currentColor" strokeOpacity={0.25} />
+              <circle cx={r1(frame.x(time(hover.date)))} cy={r1(frame.y(hover.vested))} r={4.5} fill="var(--eq-tx)" stroke="#22c55e" strokeWidth={2} />
             </g>
           )}
           <rect

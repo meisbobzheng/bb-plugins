@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { addMonths } from "../../engine/dates";
 import { compactMoney, count, money, monthYear, parseAmount, percent } from "../../engine/format";
 import type { Outcome } from "../../engine/model";
-import { expected, rsuSettlement, strategies, type Strategy, type StrategyKey } from "../../engine/scenarios";
+import { expected, rsuSettlement, SCOPE_NAMES, strategies, type ShareScope, type Strategy, type StrategyKey } from "../../engine/scenarios";
 import { FUTURE_ROUND_STEP_UP, waterfall, type Waterfall } from "../../engine/waterfall";
 import { useEquity } from "../context";
 import { EmptyCard, Seg, Slider, Stepper, Term, signClass, taxParts } from "../kit";
@@ -20,6 +20,9 @@ const twoSig = (value: number) => {
 };
 const exitAt = (position: number) => twoSig(EXIT_MIN * 10 ** ((position / STEPS) * EXIT_DECADES));
 const positionOf = (exit: number) => Math.round((Math.log10(exit / EXIT_MIN) / EXIT_DECADES) * STEPS);
+
+const SCOPES: readonly ShareScope[] = ["vested", "by-exit", "all"];
+const SCOPE_HINTS: Record<ShareScope, string> = { vested: "What you could leave with today", "by-exit": "If you stay until the exit", all: "As if fully accelerated" };
 
 const SHORT: Record<StrategyKey, string> = { "exercise-now": "Exercise now", "amt-free": "AMT-free", "at-exit": "At exit", secondary: "Secondary" };
 
@@ -40,10 +43,11 @@ function Scenarios() {
   const [exit, setExit] = useState(1.5e9);
   const [dilution, setDilution] = useState(0);
   const [horizon, setHorizon] = useState<Horizon>("18");
+  const [scope, setScope] = useState<ShareScope>("by-exit");
   const exitDate = addMonths(on, Number(horizon));
   const ready = data.company.commonShares > 0;
   const flow = useMemo(() => waterfall(data.company, exit, dilution / 100), [data.company, exit, dilution]);
-  const list = useMemo(() => (ready ? strategies(data, on, { exitPrice: flow.commonPrice, exitDate }) : []), [ready, data, on, flow.commonPrice, exitDate]);
+  const list = useMemo(() => (ready ? strategies(data, on, { exitPrice: flow.commonPrice, exitDate, scope }) : []), [ready, data, on, flow.commonPrice, exitDate, scope]);
   return (
     <div className="eq-view">
       <div className="eq-grid2">
@@ -54,6 +58,13 @@ function Scenarios() {
           <div className="eq-field">
             <div className="eq-f-l">Exit date</div>
             <Seg small label="Exit date" value={horizon} options={HORIZONS.map((id) => ({ id, label: monthYear(addMonths(on, Number(id))) }))} onChange={setHorizon} />
+          </div>
+          <div className="eq-field">
+            <div className="eq-f-l">
+              <span>Shares counted</span>
+              <span className="faint">{SCOPE_HINTS[scope]}</span>
+            </div>
+            <Seg small label="Shares counted" value={scope} options={SCOPES.map((id) => ({ id, label: SCOPE_NAMES[id] }))} onChange={setScope} />
           </div>
         </div>
         {ready ? (
@@ -66,8 +77,8 @@ function Scenarios() {
       </div>
       {list.length === 0 ? null : (
         <>
-          <Strategies list={list} price={flow.commonPrice} exitDate={exitDate} />
-          <ExpectedCard keys={list.map((item) => item.key)} exitDate={exitDate} dilution={dilution} />
+          <Strategies list={list} price={flow.commonPrice} exitDate={exitDate} scope={scope} />
+          <ExpectedCard keys={list.map((item) => item.key)} exitDate={exitDate} dilution={dilution} scope={scope} />
         </>
       )}
     </div>
@@ -132,18 +143,18 @@ function PriceCard({ flow, dilution }: { flow: Waterfall; dilution: number }) {
   );
 }
 
-function Strategies({ list, price, exitDate }: { list: readonly Strategy[]; price: number; exitDate: string }) {
-  const { data } = useEquity();
+function Strategies({ list, price, exitDate, scope }: { list: readonly Strategy[]; price: number; exitDate: string; scope: ShareScope }) {
+  const { data, on } = useEquity();
   const best = list.reduce((top, item) => (item.net > top.net ? item : top));
   const cover = list.find((item) => item.key === "exercise-now") ?? best;
   const stateLabel = data.profile.state === "CA" ? "CA" : "State";
-  const rsu = data.grants.some((grant) => grant.type === "RSU") ? rsuSettlement(data, exitDate, price) : null;
+  const rsu = data.grants.some((grant) => grant.type === "RSU") ? rsuSettlement(data, exitDate, price, scope, on) : null;
   return (
     <>
       <div className="eq-sec-h">
         <h3>Strategy comparison</h3>
         <span className="muted small">
-          {count(cover.sharesSold)} vested shares · gross {compactMoney(cover.gross)} · strike {money(cover.strikeNow + cover.strikeAtSale)}
+          {count(cover.sharesSold)} {scope === "vested" ? "vested" : scope === "by-exit" ? "vested-by-exit" : "granted"} shares · gross {compactMoney(cover.gross)} · strike {money(cover.strikeNow + cover.strikeAtSale)}
         </span>
       </div>
       <div className="eq-strats">
@@ -178,18 +189,18 @@ function Strategies({ list, price, exitDate }: { list: readonly Strategy[]; pric
         })}
       </div>
       <p className="faint xs" style={{ padding: "0 4px" }}>
-        Covers vested options and shares. Tax now is mostly <Term id="amt">AMT</Term> on the ISO spread; ISO shares sold before they are <Term id="qualifying">qualifying</Term> are a <Term id="disqualifying">disqualifying</Term> disposition.
+        Covers {scope === "vested" ? "options and shares vested today" : scope === "by-exit" ? `options and shares vested by ${monthYear(exitDate)}, assuming you stay` : "every granted option and share, as if vesting fully accelerated at the exit"}. Tax now is mostly <Term id="amt">AMT</Term> on the ISO spread; ISO shares sold before they are <Term id="qualifying">qualifying</Term> are a <Term id="disqualifying">disqualifying</Term> disposition.
         {rsu === null ? " RSUs settle separately." : ` RSUs settle separately: ${count(rsu.shares)} shares, ${money(rsu.gross)} gross, ${money(rsu.tax.total)} est. tax, ${money(rsu.gross - rsu.tax.total)} net.`}
       </p>
     </>
   );
 }
 
-function ExpectedCard({ keys, exitDate, dilution }: { keys: readonly StrategyKey[]; exitDate: string; dilution: number }) {
+function ExpectedCard({ keys, exitDate, dilution, scope }: { keys: readonly StrategyKey[]; exitDate: string; dilution: number; scope: ShareScope }) {
   const { data, on, save } = useEquity();
   const [picked, setPicked] = useState<StrategyKey>("exercise-now");
   const key = keys.includes(picked) ? picked : (keys[0] ?? picked);
-  const result = useMemo(() => expected(data, on, { key, exitDate, dilution: dilution / 100 }), [data, on, key, exitDate, dilution]);
+  const result = useMemo(() => expected(data, on, { key, exitDate, dilution: dilution / 100, scope }), [data, on, key, exitDate, dilution, scope]);
   const update = (index: number, patch: Partial<Outcome>) => void save({ ...data, outcomes: data.outcomes.map((outcome, at) => (at === index ? { ...outcome, ...patch } : outcome)) });
   const worst = result.rows.reduce<(typeof result.rows)[number] | null>((low, row) => (low === null || row.net < low.net ? row : low), null);
   const total = result.probabilityTotal;

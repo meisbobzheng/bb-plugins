@@ -124,10 +124,12 @@ describe("Equity page", () => {
     const app = await load();
     const slot = renderSlot(app.navPanels[0]!, { subPath: "" }, { rpc: rpc() });
     await settle();
-    expect(await slot.findByText("$778,625")).toBeTruthy();
+    expect((await slot.findAllByText("$778,625")).length).toBeGreaterThan(0);
+    expect(slot.getByText("+$197,675 unvested")).toBeTruthy();
+    expect(slot.getByText("Vesting schedule")).toBeTruthy();
     const expectations: [string, string][] = [
       ["Grants", "Your grants"],
-      ["Scenarios", "Strategy comparison"],
+      ["Scenarios", "vested-by-exit shares"],
       ["Taxes", "When you sell"],
       ["Timeline", "If you left today"],
       ["Secondary", "Quotes"],
@@ -146,7 +148,7 @@ describe("Equity page", () => {
     const slot = renderSlot(app.navPanels[0]!, { subPath: "" }, { rpc: rpc() });
     await settle();
     fireEvent.click(slot.getByRole("radio", { name: /409A/ }));
-    expect(await slot.findByText("$197,875")).toBeTruthy();
+    expect((await slot.findAllByText("$197,875")).length).toBeGreaterThan(0);
   });
 
   it("applies the assistant's proposed changes", async () => {
